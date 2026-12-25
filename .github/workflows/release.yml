@@ -31,6 +31,15 @@ jobs:
           cargo run --locked -q -p proto --example probe -- 127.0.0.1:47820 "$KEY" || { cat agent.log; exit 1; }
           kill -0 $P || { cat agent.log; exit 1; }
           cat agent.log; kill $P
+      - name: Kurulum betiğini dene
+        run: |
+          rm -rf ~/.macwinportal
+          bash MacWinPortal-Mac/kur.sh > kur.log || { cat kur.log; exit 1; }
+          sed -E 's/[0-9a-f]{64}/(gizli)/' kur.log
+          grep -qE '[0-9a-f]{64}' kur.log
+          launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
+          pgrep -f MacWinPortalAgent.app
+          bash MacWinPortal-Mac/kaldir.sh
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: MacWinPortal-Mac.zip }
   windows:

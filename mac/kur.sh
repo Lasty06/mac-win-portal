@@ -23,10 +23,31 @@ rm -rf "$APP"
 cp -R "$SRC" "$APP"
 # Paket noter onaylı değil; tarayıcının eklediği karantina işareti ajanın açılmasını engeller.
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+BIN="$APP/Contents/MacOS/macwinportal-agent"
+
 # Geliştirici sertifikasıyla imzalanırsa güncellemede gizlilik izinleri korunur.
-SIGN=$(security find-identity -v -p codesigning | awk '/Apple Development/&&!f{print $2; f=1}')
-[ -n "$SIGN" ] || echo "Uyarı: Apple Development sertifikası yok; her güncellemede izinleri yeniden vermeniz gerekir."
-[ -z "$SIGN" ] || codesign --force --sign "$SIGN" "$APP"
+# İptal edilmiş sertifikayla imzalanan uygulamayı macOS zararlı sayar; bu yüzden her birini Apple'a sor.
+SIGN=""
+T=$(mktemp -d)
+for H in $(security find-identity -v -p codesigning | awk '/Apple Development/{print $2}' | sort -u); do
+  security find-certificate -a -c "Apple Development" -Z -p | awk -v h="$H" '/^SHA-1 hash:/{on=($3==h)} on&&/BEGIN CERT/{p=1} p{print} /END CERT/{p=0}' > "$T/c.pem"
+  if R=$(security verify-cert -c "$T/c.pem" -p codeSign -R ocsp -R require 2>&1); then
+    echo "Sertifika ${H:0:8}: geçerli"; SIGN="$H"; break
+  fi
+  echo "Sertifika ${H:0:8}: kullanılmıyor ($(echo "$R" | grep -oE 'CSSMERR[A-Z_]*' | head -1 || true))"
+done
+rm -rf "$T"
+if [ -n "$SIGN" ]; then codesign --force --sign "$SIGN" "$APP"
+else echo "Geçerli geliştirici sertifikası yok; paketin kendi imzası kullanılıyor. Güncellemelerde izinleri yeniden vermeniz gerekir."; fi
+
+# Arka plan servisini kurmadan önce macOS'in uygulamaya izin verdiğinden emin ol.
+PAIR=$("$BIN" --pair) || true
+sleep 1
+if [ -z "$PAIR" ] || [ ! -x "$BIN" ]; then
+  rm -f "$PL"
+  echo; echo "KURULAMADI: macOS uygulamayı engelledi. Yukarıdaki satırları geliştiriciye iletin; Mac'in korumasını kapatmayın."
+  exit 1
+fi
 cat > "$PL" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -43,6 +64,6 @@ P
 launchctl bootstrap "gui/$(id -u)" "$PL"
 sleep 2
 echo; echo "Kuruldu. Windows'ta girilecek bilgiler:"
-"$APP/Contents/MacOS/macwinportal-agent" --pair
+echo "$PAIR"
 echo; echo "Açılan pencerelerden MacWinPortalAgent için Ekran Kaydı ve Erişilebilirlik izni verin, sonra:"
 echo "  launchctl kickstart -k gui/$(id -u)/$ID"
