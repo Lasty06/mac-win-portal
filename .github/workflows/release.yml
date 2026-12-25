@@ -2,7 +2,6 @@ name: Derle ve yayımla
 on:
   push:
     branches: [main]
-    tags: ["v*"]
 permissions:
   contents: read
 jobs:
@@ -65,15 +64,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: MacWinPortal-Windows.zip }
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: [mac, windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    concurrency: release
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
-      - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          TAG="v$(sed -n 's/^version = "\(.*\)"/\1/p' agent/Cargo.toml | head -1)"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG zaten yayımlanmış"; exit 0; fi
           sha256sum *.zip > SHA256SUMS.txt
           cat > notlar.md <<'N'
           **Windows 11:** `MacWinPortal-Windows.zip` dosyasını açıp `macwinportal.exe` dosyasını çalıştırın.
@@ -82,8 +84,4 @@ jobs:
 
           Ayrıntılı kurulum README'de. Uygulamalar Microsoft veya Apple tarafından onaylanmış bir sertifikayla imzalı değildir; Windows SmartScreen uyarısı gösterebilir.
           N
-          export GH_REPO="$GITHUB_REPOSITORY"
-          # Sürüm GitHub sayfasından açıldıysa zaten vardır; dosyaları ona ekle.
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MacWin Portal $TAG" --notes ""
-          gh release upload "$TAG" *.zip SHA256SUMS.txt --clobber
-          gh release edit "$TAG" --notes-file notlar.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "MacWin Portal $TAG" --notes-file notlar.md *.zip SHA256SUMS.txt

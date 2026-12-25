@@ -28,7 +28,7 @@ Günlük: `~/Library/Logs/macwinportal.log`. Anahtarı yenilemek için `~/.macwi
 - Anahtara sahip olan Mac'i tamamen yönetir: parola gibi saklayın.
 
 ## Geliştirme
-Mac'te kaynaktan kurmak için Rust kurup `./mac/kur.sh` çalıştırın. `v*` etiketi göndermek yeni bir sürüm yayımlar.
+Mac'te kaynaktan kurmak için Rust kurup `./mac/kur.sh` çalıştırın. `main` dalında `agent/Cargo.toml` içindeki sürüm numarası artınca yeni sürüm kendiliğinden yayımlanır.
 ```
 cd client/ui && npm install && npm run build     # arayüz
 cargo test && cargo build && node tests/e2e.js   # Linux'ta sahte Mac ile
