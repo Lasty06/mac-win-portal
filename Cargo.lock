@@ -1723,7 +1723,7 @@ checksum = "d3d25b0e0b648a86960ac23b7ad4abb9717601dec6f66c165f5b037f3f03065f"
 
 [[package]]
 name = "macwinportal"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "macwinportal-agent"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "block2",
  "dispatch2",

@@ -202,7 +202,8 @@ impl Ui {
         }).collect();
         v.hist.setStringValue(&s(&if lines.is_empty() { tr("Henüz kimse bağlanmadı.", "No one has connected yet.").into() } else { lines.join("\n") }));
         if let Some(c) = v.win.contentView() {
-            let (want, have) = (c.fittingSize(), c.frame().size);
+            let (mut want, have) = (c.fittingSize(), c.frame().size);
+            want.width = want.width.max(470.0);
             if (want.width - have.width).abs() > 1.0 || (want.height - have.height).abs() > 1.0 { v.win.setContentSize(want); }
         }
     }
