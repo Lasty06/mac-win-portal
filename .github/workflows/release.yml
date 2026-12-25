@@ -82,4 +82,8 @@ jobs:
 
           Ayrıntılı kurulum README'de. Uygulamalar Microsoft veya Apple tarafından onaylanmış bir sertifikayla imzalı değildir; Windows SmartScreen uyarısı gösterebilir.
           N
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --title "MacWin Portal $TAG" --notes-file notlar.md *.zip SHA256SUMS.txt
+          export GH_REPO="$GITHUB_REPOSITORY"
+          # Sürüm GitHub sayfasından açıldıysa zaten vardır; dosyaları ona ekle.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MacWin Portal $TAG" --notes ""
+          gh release upload "$TAG" *.zip SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --notes-file notlar.md
