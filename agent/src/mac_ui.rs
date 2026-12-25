@@ -181,6 +181,7 @@ impl Ui {
             #[allow(deprecated)]
             NSApplication::sharedApplication(self.mtm()).activateIgnoringOtherApps(true);
             v.win.makeKeyAndOrderFront(None);
+            eprintln!("Pencere açıldı: {}", v.win.isVisible());
         }
     }
     fn refresh(&self) {

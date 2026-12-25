@@ -46,9 +46,12 @@ jobs:
           pgrep -f MacWinPortalAgent.app
           test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
           # Uygulamalar klasöründen açınca pencere gelmeli, adı ve simgesi görünmeli.
-          mdls -name kMDItemDisplayName ~/Applications/MacWinPortalAgent.app || true
-          osascript -e 'POSIX path of (path to application id "com.macwinportal.agent")'
+          LOG=~/Library/Logs/macwinportal.log
+          N=$(grep -c 'Pencere açıldı: true' $LOG || true)
           open "/Applications/MacWin Portal.app"
+          for i in $(seq 15); do M=$(grep -c 'Pencere açıldı: true' $LOG || true); [ "$M" -gt "$N" ] && break; sleep 1; done
+          echo "pencere: $N -> $M"; test "$M" -gt "$N"
+          swift -e 'import Foundation; print("ad:", FileManager.default.displayName(atPath: NSHomeDirectory() + "/Applications/MacWinPortalAgent.app"))'
           # Finder'dan açma ikinci kopya bırakmamalı.
           open ~/Applications/MacWinPortalAgent.app; sleep 12
           test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
