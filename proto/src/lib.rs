@@ -1,5 +1,7 @@
 //! Mac ajanı ile Windows istemcisinin ortak protokolü.
-//! Taşıma: TCP üzerinde Noise_NNpsk0. 256 bitlik rastgele anahtarı bilmeyen bağlanamaz.
+//! Güvenlik: Noise_NNpsk0. 125 bitlik rastgele bağlantı kodunu bilmeyen bağlanamaz.
+pub mod p2p;
+
 use serde::{Deserialize, Serialize};
 use snow::{Builder, StatelessTransportState};
 use std::collections::VecDeque;
@@ -10,7 +12,7 @@ use std::time::Duration;
 
 pub const PORT: u16 = 47820;
 const PATTERN: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
-const PROLOGUE: &[u8] = b"macwinportal/1";
+const PROLOGUE: &[u8] = b"macwinportal/2";
 const CHUNK: usize = 60_000;
 const MAX_MSG: usize = 32 << 20;
 
@@ -95,20 +97,38 @@ pub enum AgentMsg {
     Error { msg: String },
 }
 
-pub fn new_key() -> String {
+pub fn random_hex() -> String {
     let mut k = [0u8; 32];
     getrandom::fill(&mut k).expect("rastgele sayı üretilemedi");
     k.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn parse_key(s: &str) -> Option<[u8; 32]> {
-    let s: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace() && *b != b'-').collect();
-    if s.len() != 64 { return None; }
-    let mut k = [0u8; 32];
-    for (i, p) in s.chunks(2).enumerate() {
-        k[i] = u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()?;
+/// Bağlantı kodundan türetilen sırlar: ağ kimliği ve şifreleme anahtarı.
+#[derive(Clone)]
+pub struct Secret { pub node: [u8; 32], pub psk: [u8; 32] }
+
+const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// 25 karakterlik kod (125 bit), karışan harfler (I, L, O, U) olmadan: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
+pub fn new_code() -> String {
+    let mut k = [0u8; 25];
+    getrandom::fill(&mut k).expect("rastgele sayı üretilemedi");
+    let c: Vec<u8> = k.iter().map(|b| ALPHABET[(b & 31) as usize]).collect();
+    c.chunks(5).map(|p| std::str::from_utf8(p).unwrap()).collect::<Vec<_>>().join("-")
+}
+
+/// Küçük harf, boşluk, eksik tire ve 0/O, 1/I/L karışıklığını hoş görür.
+pub fn parse_code(s: &str) -> Option<Secret> {
+    use sha2::{Digest, Sha256};
+    let mut c = Vec::new();
+    for ch in s.chars().filter(|c| !c.is_whitespace() && *c != '-') {
+        let u = match ch { 'o' | 'O' => '0', 'i' | 'I' | 'l' | 'L' | 'ı' | 'İ' => '1', c => c.to_ascii_uppercase() };
+        if !u.is_ascii() || !ALPHABET.contains(&(u as u8)) { return None; }
+        c.push(u as u8);
     }
-    Some(k)
+    if c.len() != 25 { return None; }
+    let h = |l: &[u8]| -> [u8; 32] { Sha256::new().chain_update(l).chain_update(&c).finalize().into() };
+    Some(Secret { node: h(b"macwinportal/2 node:"), psk: h(b"macwinportal/2 psk:") })
 }
 
 fn bad(e: impl std::fmt::Display) -> io::Error { io::Error::new(io::ErrorKind::InvalidData, e.to_string()) }
@@ -322,7 +342,10 @@ mod tests {
         assert_eq!(safe_name("../../etc/passwd"), "passwd");
         assert_eq!(safe_name("..\\a:b.txt"), "a_b.txt");
         assert_eq!(safe_name(".."), "dosya");
-        assert!(parse_key(&new_key()).is_some());
-        assert!(parse_key("abc").is_none());
+        let c = new_code();
+        let a = parse_code(&c).unwrap();
+        let b = parse_code(&format!(" {} ", c.to_lowercase().replace('-', "").replace('0', "o").replace('1', "l"))).unwrap();
+        assert!(a.psk == b.psk && a.node == b.node && a.psk != a.node);
+        assert!(parse_code("abc").is_none() && parse_code(&c.replace(&c[..1], "U")).is_none());
     }
 }

@@ -25,18 +25,19 @@ jobs:
       - name: Ajanı gerçek macOS'ta çalıştır
         run: |
           A=MacWinPortal-Mac/MacWinPortalAgent.app/Contents/MacOS/macwinportal-agent
-          KEY=$("$A" --pair | grep -oE '[0-9a-f]{64}')
-          "$A" --bind 127.0.0.1 2> agent.log & P=$!
-          sleep 3
-          cargo run --locked -q -p proto --example probe -- 127.0.0.1:47820 "$KEY" || { cat agent.log; exit 1; }
+          CODE=$("$A" --pair | grep -oE '([0-9A-Z]{5}-){4}[0-9A-Z]{5}')
+          "$A" 2> agent.log & P=$!
+          for i in $(seq 30); do grep -q Çevrimiçi agent.log && break; sleep 1; done
+          # Adres vermeden, yalnızca kodla ve gerçek internet üzerinden bağlan.
+          cargo run --locked -q -p proto --example probe -- "$CODE" || { cat agent.log; exit 1; }
           kill -0 $P || { cat agent.log; exit 1; }
           cat agent.log; kill $P
       - name: Kurulum betiğini dene
         run: |
           rm -rf ~/.macwinportal
           bash MacWinPortal-Mac/kur.sh > kur.log || { cat kur.log; exit 1; }
-          sed -E 's/[0-9a-f]{64}/(gizli)/' kur.log
-          grep -qE '[0-9a-f]{64}' kur.log
+          sed -E 's/([0-9A-Z]{5}-){4}[0-9A-Z]{5}/(gizli)/' kur.log
+          grep -qE '([0-9A-Z]{5}-){4}[0-9A-Z]{5}' kur.log
           launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
           pgrep -f MacWinPortalAgent.app
           bash MacWinPortal-Mac/kaldir.sh

@@ -1,10 +1,15 @@
-//! Çalışan bir ajanı dener: probe <adres:port> <anahtar>
+//! Çalışan bir ajanı dener: probe <bağlantı kodu> [adres:port]
 use proto::*;
 use std::time::{Duration, Instant};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let s = std::net::TcpStream::connect(&a[1]).expect("bağlanamadı");
-    let (mut r, w) = secure(s, &parse_key(&a[2]).expect("anahtar"), true).expect("el sıkışma");
+    let sec = parse_code(&a[1]).expect("kod");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (s, route) = match a.get(2) {
+        Some(addr) => (std::net::TcpStream::connect(addr).expect("bağlanamadı"), Default::default()),
+        None => rt.block_on(async { let ep = p2p::client().await.unwrap(); p2p::dial(&ep, &sec).await.map(|r| { std::mem::forget(ep); r }) }).expect("internetten bağlanamadı"),
+    };
+    let (mut r, w) = secure(s, &sec.psk, true).expect("el sıkışma");
     let o = Outbox::spawn(w);
     let (t, mut frames, mut bytes, mut term, mut asked) = (Instant::now(), 0, 0, String::new(), false);
     o.json(&ClientMsg::TermOpen { id: 1, cols: 80, rows: 24 });
@@ -28,6 +33,6 @@ fn main() {
             _ => {}
         }
     }
-    println!("kare={frames} bayt={bytes}");
+    println!("kare={frames} bayt={bytes} yol={route:?} (1 doğrudan, 2 aktarma)");
     assert!(term.contains("prob-42"), "terminal yanıt vermedi: {term}");
 }

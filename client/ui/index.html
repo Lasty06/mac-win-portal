@@ -9,8 +9,8 @@
   <form id="connect">
     <h1>MacWin Portal</h1>
     <p data-i="login_help"></p>
-    <label><span data-i="addr"></span><input id="addr" placeholder="100.x.y.z" autocomplete="off" spellcheck="false" required></label>
-    <label><span data-i="key"></span><input id="key" type="password" autocomplete="off" required></label>
+    <label><span data-i="code"></span><input id="code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+    <details id="adv"><summary data-i="advanced"></summary><label><span data-i="addr"></span><input id="addr" autocomplete="off" spellcheck="false"></label></details>
     <button class="primary" id="go" data-i="connect"></button>
     <p id="login-msg" role="status"></p>
   </form>

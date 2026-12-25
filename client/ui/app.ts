@@ -3,8 +3,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 
 const T: Record<string, [string, string]> = {
-  login_help: ["Ofisteki Mac'te “macwinportal-agent --pair” komutunun yazdığı bilgileri girin.", "Enter the details printed by “macwinportal-agent --pair” on the office Mac."],
-  addr: ["Mac adresi", "Mac address"], key: ["Anahtar", "Key"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
+  login_help: ["Mac'teki kurulumun sonunda yazan bağlantı kodunu girin.", "Enter the connection code shown at the end of the Mac setup."],
+  addr: ["Yerel ağ adresi (isteğe bağlı)", "Local network address (optional)"], advanced: ["Gelişmiş", "Advanced"], code: ["Bağlantı kodu", "Connection code"], r1: ["doğrudan", "direct"], r2: ["aktarma sunucusu", "relayed"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
   screen: ["Ekran", "Screen"], devices: ["Cihazlar", "Devices"], term: ["Terminal", "Terminal"], files: ["Dosyalar", "Files"], mac: ["Mac", "Mac"],
   display: ["Monitör", "Display"], res: ["Çözünürlük", "Resolution"], fps: ["Kare hızı", "Frame rate"], quality: ["Kalite", "Quality"], native: ["Tam çözünürlük", "Native"],
   q_low: ["Düşük kalite", "Low quality"], q_mid: ["Orta kalite", "Medium quality"], q_high: ["Yüksek kalite", "High quality"],
@@ -40,7 +40,7 @@ ws.binaryType = "arraybuffer";
 const mac = (o: Obj) => { if (ws.readyState === 1) ws.send("R" + JSON.stringify(o)); };
 const local = (o: Obj) => { if (ws.readyState === 1) ws.send("L" + JSON.stringify(o)); };
 const save = () => local({ t: "save", config: cfg });
-let want = false, up = false, rtt = 0, tab = "", retry = 0;
+let want = false, up = false, rtt = 0, route = 0, tab = "", retry = 0;
 ws.onclose = () => { document.body.replaceChildren(el("p", "hint", "MacWin Portal kapandı. / MacWin Portal has closed.")); };
 ws.onmessage = (e) => {
   if (typeof e.data !== "string") return binary(new Uint8Array(e.data));
@@ -57,14 +57,15 @@ function status(s: string) { $("status").textContent = s; }
 function connect() {
   want = true; clearTimeout(retry);
   $("login-msg").className = ""; $("login-msg").textContent = t("connecting");
-  local({ t: "connect", addr: cfg.addr, key: cfg.key });
+  local({ t: "connect", addr: cfg.addr ?? "", code: cfg.code });
 }
 function onLocal(m: Obj) {
   switch (m.t) {
     case "config":
       cfg = { lang: "tr", swap: true, maxw: "1920", fps: "60", kbps: "10000", root: "~", ...m.config };
+      if (!cfg.code) cfg.addr = ""; // 0.1.x ayarlarından kalan adresi kullanma
       applyConfig();
-      if (cfg.addr && cfg.key) connect();
+      if (cfg.code) connect();
       break;
     case "connected": up = true; $("login").hidden = true; $("app").hidden = false; $("login-msg").textContent = ""; status(t("connected")); break;
     case "disconnected":
@@ -73,7 +74,7 @@ function onLocal(m: Obj) {
       if (m.fatal || $("app").hidden) { $("login-msg").textContent = m.error; $("login-msg").className = "bad"; want = false; $("app").hidden = true; $("login").hidden = false; }
       else { status(`${t("retry")} (${m.error})`); retry = window.setTimeout(connect, 2000); }
       break;
-    case "rtt": rtt = m.ms; break;
+    case "rtt": rtt = m.ms; route = m.route; break;
     case "devices": showDevices(m.items ?? [], m.error); break;
     case "log": log(m.lines); break;
     case "stage": stage(m.stage, m.error); break;
@@ -361,7 +362,7 @@ window.addEventListener("drop", (e) => { e.preventDefault(); $("files").classLis
 // ---------- Mac durumu ----------
 let host = "";
 function showStats(m: Obj) {
-  status(`${t("connected")}, ${rtt} ms${m.kbps ? `, ${(m.kbps / 1000).toFixed(1)} Mbps` : ""}`);
+  status(`${t("connected")}${route ? ` (${t("r" + route)})` : ""}, ${rtt} ms${m.kbps ? `, ${(m.kbps / 1000).toFixed(1)} Mbps` : ""}`);
   const h = Math.floor(m.uptime / 3600);
   const rows = [[t("host"), host], [t("cpu"), `%${m.cpu.toFixed(0)}`], [t("mem"), `${size(m.mem_used)} / ${size(m.mem_total)}`], [t("disk"), `${size(m.disk_free)} / ${size(m.disk_total)}`],
     [t("uptime"), cfg.lang === "en" ? `${Math.floor(h / 24)} d ${h % 24} h` : `${Math.floor(h / 24)} gün ${h % 24} saat`]];
@@ -391,7 +392,7 @@ function applyConfig() {
   document.querySelectorAll<HTMLInputElement>("[data-p]").forEach((e) => { e.placeholder = t(e.dataset.p!); e.setAttribute("aria-label", t(e.dataset.p!)); });
   for (const i of ["maxw", "fps", "kbps", "lang", "root"]) $<HTMLInputElement>(i).value = cfg[i];
   $<HTMLInputElement>("swap").checked = cfg.swap;
-  $<HTMLInputElement>("addr").value = cfg.addr ?? ""; $<HTMLInputElement>("key").value = cfg.key ?? "";
+  $<HTMLInputElement>("addr").value = cfg.addr ?? ""; $<HTMLInputElement>("code").value = cfg.code ?? ""; $<HTMLDetailsElement>("adv").open = !!cfg.addr;
   setSys(sysOn); showDevices(devs);
 }
 for (const i of ["maxw", "fps", "kbps"]) $(i).onchange = () => { cfg[i] = val(i); save(); startVideo(); };
@@ -399,5 +400,5 @@ $("display").onchange = startVideo;
 $("swap").onchange = () => { cfg.swap = $<HTMLInputElement>("swap").checked; save(); };
 $("lang").onchange = () => { cfg.lang = val("lang"); save(); applyConfig(); };
 document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab!));
-$("connect").onsubmit = (e) => { e.preventDefault(); cfg.addr = val("addr").trim(); cfg.key = val("key").trim(); save(); connect(); };
+$("connect").onsubmit = (e) => { e.preventDefault(); cfg.addr = val("addr").trim(); cfg.code = val("code").trim(); save(); connect(); };
 $("bye").onclick = () => { want = false; clearTimeout(retry); stopVideo(); resetTerms(); local({ t: "disconnect" }); up = false; $("app").hidden = true; $("login").hidden = false; };

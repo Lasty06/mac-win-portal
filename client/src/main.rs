@@ -37,7 +37,8 @@ fn downloads() -> PathBuf {
 #[serde(tag = "t", rename_all = "snake_case")]
 enum Local {
     Save { config: Value },
-    Connect { addr: String, key: String },
+    /// `addr` boşsa kodla internet üzerinden, doluysa doğrudan bu adrese bağlanır.
+    Connect { code: String, #[serde(default)] addr: String },
     Disconnect,
     Download { path: String },
     /// Mac'teki .ipa'yı indirip seçili cihaza kurar ve başlatır.
@@ -66,7 +67,7 @@ struct App { token: String, uis: AtomicUsize, seen: AtomicBool }
 async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).and_then(|p| p.parse().ok()).unwrap_or(PORT + 1);
-    let app = Arc::new(App { token: new_key(), uis: AtomicUsize::new(0), seen: AtomicBool::new(false) });
+    let app = Arc::new(App { token: random_hex(), uis: AtomicUsize::new(0), seen: AtomicBool::new(false) });
     // Sabit port, tarayıcının pano iznini hatırlaması için; doluysa rastgele bir port.
     let l = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
         Ok(l) => l,
@@ -185,12 +186,12 @@ impl Sess {
             Local::Save { config } => {
                 if let Err(e) = std::fs::write(data_dir().join("config.json"), config.to_string()) { ui.note(false, format!("Ayar kaydedilemedi: {e}")); }
             }
-            Local::Connect { addr, key } => {
+            Local::Connect { code, addr } => {
                 self.disconnect();
                 let n = self.mac.lock().unwrap().0;
-                let (mac, dl) = (self.mac.clone(), self.dl.clone());
+                let (mac, dl, rt) = (self.mac.clone(), self.dl.clone(), tokio::runtime::Handle::current());
                 std::thread::spawn(move || {
-                    let r = mac_loop(&addr, &key, n, &mac, &dl, &ui);
+                    let r = mac_loop(&rt, &addr, &code, n, &mac, &dl, &ui);
                     fail_downloads(&dl, &ui);
                     let mut g = mac.lock().unwrap();
                     if g.0 == n {
@@ -279,13 +280,21 @@ fn fail(d: Download, ui: &Ui, e: String) {
 fn fail_downloads(dl: &Downloads, ui: &Ui) { for (_, d) in dl.lock().unwrap().drain() { fail(d, ui, "bağlantı koptu".into()); } }
 
 /// Bağlantı bitene kadar döner. Hata: (yeniden denemek anlamsız mı, açıklama)
-fn mac_loop(addr: &str, key: &str, n: u32, mac: &Mac, dl: &Downloads, ui: &Ui) -> Result<(), (bool, String)> {
-    let psk = parse_key(key).ok_or((true, "Anahtar geçersiz: 64 karakter olmalı".to_string()))?;
+fn mac_loop(rt: &tokio::runtime::Handle, addr: &str, code: &str, n: u32, mac: &Mac, dl: &Downloads, ui: &Ui) -> Result<(), (bool, String)> {
+    static EP: tokio::sync::OnceCell<iroh::Endpoint> = tokio::sync::OnceCell::const_new();
+    let sec = parse_code(code).ok_or((true, "Bağlantı kodu geçersiz: 25 harf ve rakamdan oluşmalı".to_string()))?;
     let addr = addr.trim();
-    let full = if addr.contains(':') { addr.to_string() } else { format!("{addr}:{PORT}") };
-    let sa = full.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or((false, format!("Adres bulunamadı: {addr}")))?;
-    let s = TcpStream::connect_timeout(&sa, Duration::from_secs(8)).map_err(|e| (false, format!("Mac'e ulaşılamadı: {e}")))?;
-    let (mut r, w) = secure(s, &psk, true).map_err(|_| (false, "Mac bağlantıyı reddetti. Anahtarı kontrol edin.".to_string()))?;
+    let (s, route) = if addr.is_empty() {
+        rt.block_on(async {
+            let ep = EP.get_or_try_init(p2p::client).await.map_err(|e| (false, format!("Ağ açılamadı: {e}")))?;
+            p2p::dial(ep, &sec).await.map_err(|e| (false, format!("Mac bulunamadı. Kodu, Mac'in açık ve internete bağlı olduğunu kontrol edin. ({e})")))
+        })?
+    } else {
+        let full = if addr.contains(':') { addr.to_string() } else { format!("{addr}:{PORT}") };
+        let sa = full.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or((false, format!("Adres bulunamadı: {addr}")))?;
+        (TcpStream::connect_timeout(&sa, Duration::from_secs(8)).map_err(|e| (false, format!("Mac'e ulaşılamadı: {e}")))?, p2p::Route::new(1.into()))
+    };
+    let (mut r, w) = secure(s, &sec.psk, true).map_err(|_| (false, "Mac bağlantıyı reddetti. Bağlantı kodunu kontrol edin.".to_string()))?;
     let o = Outbox::spawn(w);
     {
         let mut g = mac.lock().unwrap();
@@ -301,7 +310,7 @@ fn mac_loop(addr: &str, key: &str, n: u32, mac: &Mac, dl: &Downloads, ui: &Ui) -
             K_JSON => {
                 let Ok(t) = String::from_utf8(d) else { continue };
                 match serde_json::from_str(&t) {
-                    Ok(AgentMsg::Pong) => ui.local(json!({"t": "rtt", "ms": sent.lock().unwrap().elapsed().as_millis() as u64})),
+                    Ok(AgentMsg::Pong) => ui.local(json!({"t": "rtt", "ms": sent.lock().unwrap().elapsed().as_millis() as u64, "route": route.load(Ordering::Relaxed)})),
                     Ok(AgentMsg::FileStart { id, name, size }) => {
                         let mut g = dl.lock().unwrap();
                         let Some(x) = g.get_mut(&id) else { continue };

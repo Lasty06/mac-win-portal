@@ -63,7 +63,7 @@ cat > "$PL" <<P
 P
 launchctl bootstrap "gui/$(id -u)" "$PL"
 sleep 2
-echo; echo "Kuruldu. Windows'ta girilecek bilgiler:"
+echo; echo "Kuruldu. Windows'taki MacWin Portal'a şu kodu girin (kimseyle paylaşmayın):"
 echo "$PAIR"
 echo; echo "Açılan pencerelerden MacWinPortalAgent için Ekran Kaydı ve Erişilebilirlik izni verin, sonra:"
 echo "  launchctl kickstart -k gui/$(id -u)/$ID"

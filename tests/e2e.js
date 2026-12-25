@@ -13,7 +13,7 @@ const until = async (what, f, ms = 15000) => { const t = Date.now(); for (;;) { 
 const ok = s => console.log('ok  ' + s);
 (async () => {
   let a = agent(); await until('ajan', () => agentOut.includes('Dinleniyor'));
-  const pair = execFileSync(path.join(bin, 'macwinportal-agent'), ['--pair'], { env: macEnv }).toString(), key = pair.match(/[0-9a-f]{64}/)[0];
+  const pair = execFileSync(path.join(bin, 'macwinportal-agent'), ['--pair'], { env: macEnv }).toString(), code = pair.match(/([0-9A-Z]{5}-){4}[0-9A-Z]{5}/)[0];
   assert.equal(fs.statSync(path.join(macHome, '.macwinportal/agent.json')).mode & 0o777, 0o600);
   const c = spawn(path.join(bin, 'macwinportal'), ['--no-open', '--port', '47991'], { env: { ...process.env, HOME: pc, MACWINPORTAL_DATA: pc, MACWINPORTAL_IOS: path.join(fake, 'ios'), FAKE_LOG: iosLog } });
   procs.push(c); let url = ''; c.stdout.on('data', d => url += d); c.stderr.on('data', d => process.stderr.write(d));
@@ -24,11 +24,11 @@ const ok = s => console.log('ok  ' + s);
     const r = await fetch(u.replace('ws:', 'http:'), { headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'x'.repeat(22) + '==' } }).catch(() => ({ status: 0 }));
     assert.notEqual(r.status, 101, n);
   }
-  await p.goto(url);
+  await p.goto(url); await p.waitForSelector('#go:has-text("Bağlan")');
   await p.screenshot({ path: path.join(tmp, '0.png') });
-  await p.fill('#addr', '127.0.0.1:47990'); await p.fill('#key', 'ab'.repeat(32)); await p.click('#go');
-  await until('yanlış anahtar', async () => (await p.textContent('#login-msg')).includes('reddetti')); ok('yanlış anahtar reddedildi');
-  await p.fill('#key', key); await p.click('#go');
+  await p.click('#adv summary'); await p.fill('#addr', '127.0.0.1:47990'); await p.fill('#code', 'AAAAA-'.repeat(5));  await p.click('#go');
+  await until('yanlış kod', async () => (await p.textContent('#login-msg')).includes('reddetti')); ok('yanlış kod reddedildi');
+  await p.fill('#code', code.toLowerCase().replaceAll('-', ' ')); await p.click('#go');
   const px = () => p.evaluate(() => { const c = document.getElementById('cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0, n = 0; for (let i = 0; i < d.length; i += 4004) { h = (h * 31 + d[i]) | 0; n += d[i] > 30; } return { h, n, w: c.width }; });
   await until('görüntü', async () => (await px()).n > 50); const h1 = (await px()).h; await until('hareket', async () => (await px()).h !== h1); ok('H.264 ekran akışı');
   await p.waitForTimeout(3000); const h2 = (await px()).h; await p.waitForTimeout(300); assert.notEqual((await px()).h, h2); ok('akış onaylarla sürüyor');
