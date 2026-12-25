@@ -14,15 +14,36 @@ mod mac_ui;
 mod platform;
 
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or("/".into())).join(".macwinportal") }
 
-/// launchd yeniden başlatınca pencere yine açılsın.
-fn restart_showing() -> ! {
-    let _ = std::fs::write(dir().join("show"), "");
+static VISIBLE: AtomicBool = AtomicBool::new(false);
+/// launchd ajanı hemen yeniden başlatır. Pencere yalnızca zaten açıktıysa yeniden açılır.
+pub fn restart() -> ! {
+    if VISIBLE.load(Ordering::SeqCst) { let _ = std::fs::write(dir().join("show"), ""); }
     std::process::exit(0)
+}
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub fn check_update() {
+    let _ = state::upd_run(proto::update::latest, |v, u| u.latest = Some(v.clone()));
+}
+/// Son sürümü indirip uygulamayı yerinde değiştirir; ardından `restart` çağrılmalı.
+pub fn update() -> Result<String, String> {
+    state::upd_run(|| {
+        let v = proto::update::latest()?;
+        if !proto::update::newer(&v, VERSION) { return Err(format!("zaten güncel ({VERSION})")); }
+        let d = dir().join("guncelleme");
+        proto::update::fetch(&v, "MacWinPortal-Mac.zip", &d)?;
+        let mut c = proto::update::command("/bin/bash");
+        c.arg(d.join("MacWinPortal-Mac/kur.sh")).arg("--guncelle");
+        let r = proto::update::run(c);
+        let _ = std::fs::remove_dir_all(&d);
+        eprintln!("Güncelleme {VERSION} -> {v}: {r:?}");
+        r.map(|_| v)
+    }, |_, _| {})
 }
 
 pub fn load_code(renew: bool) -> std::io::Result<String> {
@@ -71,9 +92,26 @@ fn watch_permissions(old: (bool, bool)) {
         let s = String::from_utf8_lossy(&o.stdout).to_string();
         let v: Vec<bool> = s.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if let [c, i] = v[..] {
-            if (c && !old.0) || (i && !old.1) { eprintln!("İzin verildi, yeniden başlatılıyor"); restart_showing(); }
+            if (c && !old.0) || (i && !old.1) {
+                // Yeniden başlatma işe yaramadıysa döngüye girme: aynı durum için bir kez dene.
+                let (f, key) = (dir().join("izin-denemesi"), format!("{c} {i}"));
+                if std::fs::read_to_string(&f).is_ok_and(|x| x == key) { return; }
+                let _ = std::fs::write(&f, key);
+                eprintln!("İzin verildi, yeniden başlatılıyor");
+                restart();
+            }
         }
     }
+}
+
+/// launchd servisini başlatır; servis kurulu değilse false.
+fn kickstart(kill: bool) -> bool {
+    let Ok(uid) = proto::update::run({ let mut c = proto::update::command("id"); c.arg("-u"); c }) else { return false };
+    let mut c = proto::update::command("launchctl");
+    c.arg("kickstart");
+    if kill { c.arg("-k"); }
+    c.arg(format!("gui/{uid}/com.macwinportal.agent"));
+    proto::update::run(c).is_ok()
 }
 
 fn main() {
@@ -81,6 +119,7 @@ fn main() {
     let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1));
     let has = |n: &str| args.iter().any(|a| a == n);
     let code = load_code(has("--new-code")).unwrap_or_else(|e| { eprintln!("bağlantı kodu: {e}"); std::process::exit(1) });
+    if has("--version") { println!("{VERSION}"); return; }
     if has("--pair") || has("--new-code") {
         println!("Bağlantı kodu: {code}");
         return;
@@ -89,14 +128,28 @@ fn main() {
         println!("{} {}", platform::can_capture(), platform::can_input());
         return;
     }
-    // Tek kopya: ikinci açılış (Finder'dan çift tıklama) yalnızca çalışan kopyanın penceresini açar.
+    if has("--update") {
+        match update() {
+            Ok(v) => { println!("{v} kuruldu"); kickstart(true); }
+            Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+        }
+        return;
+    }
+    // Uygulamayı yalnızca launchd çalıştırır (--service). Finder'dan açılan ya da macOS'in izin
+    // sonrası yeniden açtığı kopya, servisi uyandırıp pencereyi istetir ve çıkar.
+    let service = has("--service");
+    if !service && !has("--bind") {
+        let _ = std::fs::write(dir().join("show"), "");
+        if kickstart(false) { return; }
+    }
     let lock = std::fs::File::create(dir().join("agent.lock")).expect("kilit dosyası");
-    if lock.try_lock().is_err() { let _ = std::fs::write(dir().join("show"), ""); return; }
+    if service { let _ = lock.lock(); } else if lock.try_lock().is_err() { return; }
+    std::thread::spawn(|| loop { check_update(); std::thread::sleep(Duration::from_secs(6 * 3600)); });
     state::load(&dir());
     let sec = proto::parse_code(&code).unwrap();
     let now = (platform::can_capture(), platform::can_input());
     eprintln!("İzinler: ekran={} girdi={}", now.0, now.1);
-    if !(now.0 && now.1) {
+    if now.0 && now.1 { let _ = std::fs::remove_file(dir().join("izin-denemesi")); } else {
         platform::ask_permissions();
         std::thread::spawn(move || watch_permissions(now));
     }

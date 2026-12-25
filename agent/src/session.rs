@@ -40,6 +40,7 @@ pub fn run(mut r: Reader, w: Writer) {
         sends: Default::default(), uploads: HashMap::new(), build: Default::default(),
     };
     out.json(&AgentMsg::Info {
+        version: env!("CARGO_PKG_VERSION").into(),
         host: sysinfo::System::host_name().unwrap_or_default(),
         os: sysinfo::System::long_os_version().unwrap_or_default(),
         displays: platform::displays(), can_capture: platform::can_capture(), can_input: platform::can_input(),
@@ -167,6 +168,18 @@ impl Session {
                 });
             }
             BuildCancel => if let Some(c) = self.build.lock().unwrap().as_mut() { let _ = c.kill(); },
+            Update => {
+                let o = self.out.clone();
+                std::thread::spawn(move || {
+                    let r = crate::update();
+                    let ok = r.is_ok();
+                    o.json(&match r {
+                        Ok(version) => AgentMsg::Updated { version, error: None },
+                        Err(e) => AgentMsg::Updated { version: "".into(), error: Some(e) },
+                    });
+                    if ok { std::thread::sleep(Duration::from_secs(1)); crate::restart(); }
+                });
+            }
             Power { action } => self.power(&action),
         }
     }

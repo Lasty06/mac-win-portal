@@ -71,6 +71,22 @@ pub fn kick() {
     std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); for o in c { o.close(); } });
 }
 
+/// Sürüm denetiminin sonucu
+#[derive(Clone, Default)]
+pub struct Upd { pub latest: Option<String>, pub busy: bool, pub error: Option<String> }
+static U: Mutex<Upd> = Mutex::new(Upd { latest: None, busy: false, error: None });
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn upd() -> Upd { U.lock().unwrap().clone() }
+/// Aynı anda tek işlem çalışır.
+pub fn upd_run<T>(f: impl FnOnce() -> Result<T, String>, done: impl FnOnce(&T, &mut Upd)) -> Result<T, String> {
+    { let mut u = U.lock().unwrap(); if u.busy { return Err("güncelleme zaten sürüyor".into()); } u.busy = true; u.error = None; }
+    let r = f();
+    let mut u = U.lock().unwrap();
+    u.busy = false;
+    match &r { Ok(v) => done(v, &mut u), Err(e) => u.error = Some(e.clone()) }
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

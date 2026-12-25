@@ -16,6 +16,9 @@ Günlük: `~/Library/Logs/macwinportal.log`. Kod, penceredeki **Yeni kod üret**
 1. iPhone sürücüsü için Microsoft Store'dan **Apple Devices** uygulamasını kurun.
 2. [Releases](https://github.com/Lasty06/mac-win-portal/releases/latest) sayfasından `MacWinPortal-Windows.zip` dosyasını indirip açın. `macwinportal.exe` ve `ios.exe` aynı klasörde dursun; `macwinportal.exe`'yi açıp bağlantı kodunu girin.
 
+## Güncelleme
+İki uygulama da açılışta GitHub'daki son sürümü denetler ve hazırsa **Güncelle** düğmesi gösterir; siz basmadan bir şey kurulmaz. Mac, Windows'taki **Mac** sekmesinden uzaktan da güncellenebilir.
+
 ## iPhone
 - USB ile bağlayıp "Güven"e dokunun; Ayarlar > Gizlilik ve Güvenlik > Geliştirici Modu'nu açın.
 - Cihazın UDID'si (Cihazlar sekmesinde yazar) Apple Developer hesabında kayıtlı olmalı. Telefon Mac'e hiç bağlanmadığı için Xcode bunu kendisi kaydedemez.

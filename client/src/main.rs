@@ -47,6 +47,8 @@ enum Local {
     Screenshot { udid: String },
     Crashes { udid: String },
     OpenDownloads,
+    CheckUpdate,
+    Update,
 }
 
 #[derive(Clone)]
@@ -69,6 +71,16 @@ async fn main() {
     let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).and_then(|p| p.parse().ok()).unwrap_or(PORT + 1);
     let app = Arc::new(App { token: random_hex(), uis: AtomicUsize::new(0), seen: AtomicBool::new(false) });
     // Sabit port, tarayıcının pano iznini hatırlaması için; doluysa rastgele bir port.
+    let me = std::env::current_exe().ok();
+    if args.iter().any(|a| a == "--update") {
+        if let Err(e) = tokio::task::spawn_blocking(self_update).await.unwrap() { eprintln!("{e}"); std::process::exit(1); }
+        relaunch(&args.iter().skip(1).filter(|a| *a != "--update").cloned().collect::<Vec<_>>());
+    }
+    if args.iter().any(|a| a == "--after-update") {
+        // Eski sürüm kapanıp portu bırakana kadar bekle, sonra artıklarını sil.
+        for _ in 0..30 { if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() { break; } tokio::time::sleep(Duration::from_millis(200)).await; }
+    }
+    if let Some(d) = me.as_ref().and_then(|m| m.parent()) { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { if f.file_name().to_string_lossy().ends_with(".eski") { let _ = std::fs::remove_file(f.path()); } } }
     let l = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
         Ok(l) => l,
         Err(_) => tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.expect("yerel port açılamadı"),
@@ -96,6 +108,41 @@ async fn main() {
         .route("/ws", get(ws))
         .with_state(app);
     axum::serve(l, r).await.unwrap();
+}
+
+/// Yeni sürümü indirip bu klasördeki dosyalarla değiştirir. Windows çalışan .exe'nin
+/// silinmesine değil ama yeniden adlandırılmasına izin verir.
+fn self_update() -> Result<String, String> {
+    use proto::update as up;
+    let v = up::latest()?;
+    if !up::newer(&v, env!("CARGO_PKG_VERSION")) { return Err(format!("Zaten güncel ({})", env!("CARGO_PKG_VERSION"))); }
+    if !cfg!(windows) { return Err("Kendiliğinden güncelleme yalnızca Windows'ta çalışır".into()); }
+    let tmp = data_dir().join("guncelleme");
+    up::fetch(&v, "MacWinPortal-Windows.zip", &tmp)?;
+    let src = tmp.join("MacWinPortal-Windows");
+    let dst = std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("klasör bulunamadı")?.to_path_buf();
+    let files = ["ios.exe", "macwinportal.exe"];
+    for f in files { if !std::fs::metadata(src.join(f)).is_ok_and(|m| m.len() > 100_000) { return Err(format!("indirilen pakette {f} eksik")); } }
+    let mut done: Vec<&str> = vec![];
+    let r = files.iter().try_for_each(|f| -> std::io::Result<()> {
+        let (to, old) = (dst.join(f), dst.join(format!("{f}.eski")));
+        let _ = std::fs::remove_file(&old);
+        if to.exists() { std::fs::rename(&to, &old)?; }
+        done.push(f);
+        std::fs::copy(src.join(f), &to).map(|_| ())
+    });
+    if let Err(e) = r {
+        for f in done { let _ = std::fs::remove_file(dst.join(f)); let _ = std::fs::rename(dst.join(format!("{f}.eski")), dst.join(f)); }
+        return Err(format!("Dosyalar değiştirilemedi: {e}"));
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(v)
+}
+fn relaunch(args: &[String]) -> ! {
+    ios::stop_tunnel();
+    let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("macwinportal.exe"))).unwrap_or("macwinportal.exe".into());
+    let _ = std::process::Command::new(exe).args(args).arg("--after-update").spawn();
+    std::process::exit(0)
 }
 
 fn open_ui(url: &str) {
@@ -133,7 +180,8 @@ async fn session(s: WebSocket) {
     tokio::spawn(async move { while let Some(m) = rx.recv().await { if wtx.send(m).await.is_err() { break; } } });
     let ui = Ui(tx);
     let cfg = std::fs::read_to_string(data_dir().join("config.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({}));
-    ui.local(json!({"t": "config", "config": cfg}));
+    ui.local(json!({"t": "config", "config": cfg, "version": env!("CARGO_PKG_VERSION")}));
+    check_update(&ui);
 
     let alive = Arc::new(AtomicBool::new(true));
     let (u, a) = (ui.clone(), alive.clone());
@@ -258,6 +306,11 @@ impl Sess {
                     Err(e) => ui.note(false, format!("Çökme kayıtları alınamadı: {e}")),
                 }
             }); }
+            Local::CheckUpdate => check_update(&ui),
+            Local::Update => { std::thread::spawn(move || match self_update() {
+                Ok(_) => { ui.local(json!({"t": "restarting"})); std::thread::sleep(Duration::from_millis(700)); relaunch(&std::env::args().skip(1).filter(|a| a != "--after-update").collect::<Vec<_>>()); }
+                Err(e) => ui.local(json!({"t": "latest", "error": e})),
+            }); }
             Local::OpenDownloads => { let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(downloads()).spawn(); }
         }
     }
@@ -269,6 +322,14 @@ impl Sess {
         self.dl.lock().unwrap().insert(id, Download { purpose, file: None, got: 0, size: 0, name: path.clone(), shown: Instant::now() });
         o.json(&ClientMsg::Get { id, path });
     }
+}
+
+fn check_update(ui: &Ui) {
+    let ui = ui.clone();
+    std::thread::spawn(move || ui.local(match proto::update::latest() {
+        Ok(v) => json!({"t": "latest", "newer": proto::update::newer(&v, env!("CARGO_PKG_VERSION")), "version": v}),
+        Err(e) => json!({"t": "latest", "error": e}),
+    }));
 }
 
 fn fail(d: Download, ui: &Ui, e: String) {

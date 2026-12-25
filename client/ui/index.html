@@ -14,6 +14,7 @@
     <details id="adv"><summary data-i="advanced"></summary><label><span data-i="addr"></span><input id="addr" autocomplete="off" spellcheck="false"></label></details>
     <button class="primary" id="go" data-i="connect"></button>
     <p id="login-msg" role="status"></p>
+    <div class="row ver"><span id="ver"></span><button type="button" id="upd"></button></div>
   </form>
 </main>
 <div id="app" hidden>
@@ -22,6 +23,7 @@
       <button data-tab="screen" data-i="screen"></button><button data-tab="devices" data-i="devices"></button>
       <button data-tab="term" data-i="term"></button><button data-tab="files" data-i="files"></button><button data-tab="mac" data-i="mac"></button>
     </nav>
+    <button id="updtop" class="primary" hidden></button>
     <span id="status" role="status"></span>
     <select id="lang" aria-label="Dil / Language"><option value="tr">Türkçe</option><option value="en">English</option></select>
     <button id="bye" data-i="disconnect"></button>
@@ -72,6 +74,7 @@
   </section>
   <section id="mac" hidden>
     <dl id="stats"></dl>
+    <div class="row ver"><span id="macver"></span><button id="macupd"></button></div>
     <div class="row">
       <button data-power="xcode" data-i="p_xcode"></button><button data-power="simulator" data-i="p_sim"></button>
       <button data-power="lock" data-i="p_lock"></button><button data-power="display_off" data-i="p_disp"></button>

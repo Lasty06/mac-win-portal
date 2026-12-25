@@ -42,6 +42,16 @@ jobs:
           launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
           pgrep -f MacWinPortalAgent.app
           test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
+          # Finder'dan açma ikinci kopya bırakmamalı.
+          open ~/Applications/MacWinPortalAgent.app; sleep 12
+          test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
+          # Güncelleme: aynı paketi 99.0.0 diye sun; süreç değişmeli, tek kopya kalmalı.
+          mkdir yayin && cp MacWinPortal-Mac.zip yayin/ && echo 99.0.0 > yayin/VERSION
+          ESKI=$(pgrep -x macwinportal-agent); INO=$(stat -f %i ~/Applications/MacWinPortalAgent.app)
+          MACWINPORTAL_UPDATE_DIR=$PWD/yayin ~/Applications/MacWinPortalAgent.app/Contents/MacOS/macwinportal-agent --update
+          sleep 4; YENI=$(pgrep -x macwinportal-agent); echo "güncelleme: $ESKI -> $YENI"
+          test "$(echo "$YENI" | wc -l)" -eq 1 && test "$ESKI" != "$YENI" && test "$INO" != "$(stat -f %i ~/Applications/MacWinPortalAgent.app)"
+          open ~/Applications/MacWinPortalAgent.app
           sleep 4
           # Pencerenin görüntüsü günlüğe yazılır; koddaki sır bu geçici makineyle birlikte silinir.
           screencapture -x ekran.png && sips -s format jpeg -s formatOptions 60 ekran.png --out ekran.jpg >/dev/null
@@ -78,7 +88,14 @@ jobs:
           ./macwinportal.exe --no-open > ../url.txt & P=$!
           sleep 4
           curl -sf http://127.0.0.1:47821/ | grep -q "MacWin Portal"
-          kill $P
+          kill $P; sleep 1
+          # Güncelleme: 99.0.0 diye sunulan paket kurulmalı ve yeni süreç arayüzü sunmalı.
+          mkdir ../yayin && cp ../MacWinPortal-Windows.zip ../yayin/ && echo 99.0.0 > ../yayin/VERSION
+          cp -r . ../deneme && cd ../deneme && printf x >> macwinportal.exe
+          MACWINPORTAL_UPDATE_DIR=$(cygpath -w "$PWD/../yayin") ./macwinportal.exe --update --no-open > ../url2.txt 2>&1 || true
+          sleep 5; curl -sf http://127.0.0.1:47821/ | grep -q "MacWin Portal"
+          cmp macwinportal.exe ../MacWinPortal-Windows/macwinportal.exe && echo "güncelleme çalıştı"; ls
+          taskkill //F //IM macwinportal.exe
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: MacWinPortal-Windows.zip }
   release:

@@ -4,6 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 
 const T: Record<string, [string, string]> = {
   login_help: ["Mac'teki MacWin Portal penceresinde yazan bağlantı kodunu girin.", "Enter the connection code shown in the MacWin Portal window on the Mac."],
+  ver: ["Sürüm", "Version"], check: ["Güncelleme denetle", "Check for updates"], update: ["Güncelle", "Update"], upd_to: ["sürümüne güncelle", ": update now"], current: ["güncel", "up to date"], ready: ["hazır", "available"], updating: ["Güncelleniyor…", "Updating…"], checking: ["Denetleniyor…", "Checking…"],
+  mac_ver: ["Mac'teki sürüm", "Version on the Mac"], mac_upd: ["Mac'i güncelle", "Update the Mac"], mac_done: ["Mac güncellendi, yeniden başlıyor", "The Mac was updated and is restarting"], mac_old: ["Mac için yeni sürüm hazır. Mac sekmesinden güncelleyebilirsiniz.", "A new version is available for the Mac. Update it from the Mac tab."],
   recent: ["Son bağlantılar", "Recent connections"], new_conn: ["Yeni bağlantı", "New connection"], remove: ["Listeden kaldır", "Remove from list"], last: ["Son bağlantı", "Last connected"], bye: ["Bağlantı Mac'ten kesildi.", "The Mac ended the connection."],
   addr: ["Yerel ağ adresi (isteğe bağlı)", "Local network address (optional)"], advanced: ["Gelişmiş", "Advanced"], code: ["Bağlantı kodu", "Connection code"], r1: ["doğrudan", "direct"], r2: ["aktarma sunucusu", "relayed"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
   screen: ["Ekran", "Screen"], devices: ["Cihazlar", "Devices"], term: ["Terminal", "Terminal"], files: ["Dosyalar", "Files"], mac: ["Mac", "Mac"],
@@ -42,7 +44,8 @@ const mac = (o: Obj) => { if (ws.readyState === 1) ws.send("R" + JSON.stringify(
 const local = (o: Obj) => { if (ws.readyState === 1) ws.send("L" + JSON.stringify(o)); };
 const save = () => local({ t: "save", config: cfg });
 let want = false, up = false, rtt = 0, route = 0, tab = "", retry = 0;
-ws.onclose = () => { document.body.replaceChildren(el("p", "hint", "MacWin Portal kapandı. / MacWin Portal has closed.")); };
+let version = "", latest: Obj = {}, busy = "", macVer = "", macBusy = false, restarting = false;
+ws.onclose = () => { if (restarting) window.close(); document.body.replaceChildren(el("p", "hint", "MacWin Portal kapandı. / MacWin Portal has closed.")); };
 ws.onmessage = (e) => {
   if (typeof e.data !== "string") return binary(new Uint8Array(e.data));
   const m = JSON.parse(e.data.slice(1));
@@ -85,6 +88,7 @@ function connect() {
 function onLocal(m: Obj) {
   switch (m.t) {
     case "config":
+      version = m.version;
       cfg = { lang: "tr", swap: true, maxw: "1920", fps: "60", kbps: "10000", root: "~", ...m.config };
       // 0.2.1 ve öncesi tek kod saklardı; listeye taşı.
       cfg.recents ??= cfg.code ? [{ code: cfg.code, addr: cfg.addr ?? "", host: "Mac", at: 0 }] : [];
@@ -97,6 +101,8 @@ function onLocal(m: Obj) {
       if (m.fatal || $("app").hidden) toLogin(m.error);
       else { status(`${t("retry")} (${m.error})`); retry = window.setTimeout(connect, 2000); }
       break;
+    case "latest": busy = ""; latest = m; showVersion(); break;
+    case "restarting": restarting = true; break;
     case "rtt": rtt = m.ms; route = m.route; break;
     case "devices": showDevices(m.items ?? [], m.error); break;
     case "log": log(m.lines); break;
@@ -117,6 +123,8 @@ function onMac(m: Obj) {
       $("display").replaceChildren(...m.displays.map((d: Obj, i: number) => new Option(`${i + 1}: ${d.w}×${d.h}`, d.id, d.main, d.main)));
       if (m.displays.some((d: Obj) => String(d.id) === old)) $<HTMLSelectElement>("display").value = old;
       host = `${m.host}, ${m.os}`; remember(m.host);
+      macVer = m.version || "?"; macBusy = false; showVersion();
+      if (macOld()) note(true, t("mac_old"));
       if (!m.can_input) note(false, t("no_input"));
       show(tab || "screen", true);
       break;
@@ -136,7 +144,8 @@ function onMac(m: Obj) {
       if (m.ok) local({ t: "install", path: m.ipa, bundle: m.bundle, udid: runUdid }); else stage("failed", m.error);
       break;
     case "stats": showStats(m); break;
-    case "error": note(false, m.msg); break;
+    case "updated": macBusy = false; showVersion(); m.error ? note(false, m.error) : note(true, `${t("mac_done")} (${m.version})`); break;
+    case "error": macBusy = false; showVersion(); note(false, m.msg); break;
     case "bye": $("bye").click(); toLogin(t("bye")); break;
   }
 }
@@ -398,6 +407,22 @@ document.querySelectorAll<HTMLElement>("[data-power]").forEach((b) => b.onclick 
   mac({ t: "power", action: a });
 });
 
+// ---------- sürüm ----------
+const newer = (a: string, b: string) => { const [x, y] = [a, b].map((v) => v.split(".").map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+const macOld = () => /^\d+\.\d+\.\d+$/.test(macVer) && !!latest.version && newer(latest.version, macVer);
+function showVersion() {
+  $("ver").textContent = `${t("ver")} ${version}` + (busy ? `, ${t(busy)}` : latest.error ? `, ${latest.error}` : latest.newer ? `, ${latest.version} ${t("ready")}` : latest.version ? `, ${t("current")}` : "");
+  $("upd").textContent = t(latest.newer ? "update" : "check"); $("upd").className = latest.newer ? "primary" : "";
+  $("updtop").hidden = !latest.newer; $("updtop").textContent = `${latest.version} ${t("upd_to")}`;
+  $("macver").textContent = `${t("mac_ver")}: ${macVer}` + (macBusy ? `, ${t("updating")}` : macOld() ? `, ${latest.version} ${t("ready")}` : latest.version && macVer !== "?" ? `, ${t("current")}` : "");
+  $("macupd").textContent = t("mac_upd"); $("macupd").hidden = !macOld();
+  for (const i of ["upd", "updtop"]) $<HTMLButtonElement>(i).disabled = !!busy;
+  $<HTMLButtonElement>("macupd").disabled = macBusy;
+}
+const updateSelf = () => { busy = latest.newer ? "updating" : "checking"; local({ t: latest.newer ? "update" : "check_update" }); showVersion(); };
+$("upd").onclick = updateSelf; $("updtop").onclick = updateSelf;
+$("macupd").onclick = () => { macBusy = true; mac({ t: "update" }); showVersion(); };
+
 // ---------- genel ----------
 function show(name: string, force = false) {
   if (name === tab && !force) return;
@@ -417,7 +442,7 @@ function applyConfig() {
   for (const i of ["maxw", "fps", "kbps", "lang", "root"]) $<HTMLInputElement>(i).value = cfg[i];
   $<HTMLInputElement>("swap").checked = cfg.swap;
    showRecents();
-  setSys(sysOn); showDevices(devs);
+  setSys(sysOn); showDevices(devs); showVersion();
 }
 for (const i of ["maxw", "fps", "kbps"]) $(i).onchange = () => { cfg[i] = val(i); save(); startVideo(); };
 $("display").onchange = startVideo;

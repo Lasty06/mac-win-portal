@@ -3,6 +3,7 @@
 set -euo pipefail
 APP="$2"
 ID=com.macwinportal.agent
+V=$(sed -n 's/^version = "\(.*\)"/\1/p' "$(dirname "$0")/../agent/Cargo.toml" | head -1)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$1" "$APP/Contents/MacOS/macwinportal-agent"
@@ -14,7 +15,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleName</key><string>MacWinPortalAgent</string>
 <key>CFBundleExecutable</key><string>macwinportal-agent</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleShortVersionString</key><string>$V</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>Aynı ağdaki Windows bilgisayarınızla doğrudan ve daha hızlı bağlantı kurmak için.</string>

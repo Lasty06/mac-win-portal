@@ -17,9 +17,16 @@ fi
 ID=com.macwinportal.agent
 APP="$HOME/Applications/MacWinPortalAgent.app"
 PL="$HOME/Library/LaunchAgents/$ID.plist"
-launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null || true
-pkill -x macwinportal-agent 2>/dev/null || true
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+if [ "${1:-}" = --guncelle ]; then
+  # Çalışan ajan çağırır: yeni uygulamayı yanda hazırla, çalıştığı görülünce yer değiştir.
+  FINAL="$APP"
+  APP="$HOME/Applications/.MacWinPortalAgent-yeni.app"
+else
+  FINAL=""
+  launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null || true
+  pkill -x macwinportal-agent 2>/dev/null || true
+fi
 rm -rf "$APP"
 cp -R "$SRC" "$APP"
 # Paket noter onaylı değil; tarayıcının eklediği karantina işareti ajanın açılmasını engeller.
@@ -45,16 +52,24 @@ else echo "Geçerli geliştirici sertifikası yok; paketin kendi imzası kullan�
 PAIR=$("$BIN" --pair) || true
 sleep 1
 if [ -z "$PAIR" ] || [ ! -x "$BIN" ]; then
-  rm -f "$PL"
+  if [ -n "$FINAL" ]; then rm -rf "$APP"; else rm -f "$PL"; fi
   echo; echo "KURULAMADI: macOS uygulamayı engelledi. Yukarıdaki satırları geliştiriciye iletin; Mac'in korumasını kapatmayın."
   exit 1
+fi
+if [ -n "$FINAL" ]; then
+  OLD="$HOME/Applications/.MacWinPortalAgent-eski.app"
+  rm -rf "$OLD"
+  mv "$FINAL" "$OLD"
+  mv "$APP" "$FINAL" || { mv "$OLD" "$FINAL"; exit 1; }
+  rm -rf "$OLD"
+  APP="$FINAL"
 fi
 cat > "$PL" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>$ID</string>
-<key>ProgramArguments</key><array><string>$APP/Contents/MacOS/macwinportal-agent</string></array>
+<key>ProgramArguments</key><array><string>$APP/Contents/MacOS/macwinportal-agent</string><string>--service</string></array>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>LimitLoadToSessionType</key><string>Aqua</string>
 <key>ProcessType</key><string>Interactive</string>
@@ -62,6 +77,8 @@ cat > "$PL" <<P
 <key>StandardErrorPath</key><string>$HOME/Library/Logs/macwinportal.log</string>
 </dict></plist>
 P
+[ -z "$FINAL" ] || exit 0
+rm -f "$HOME/.macwinportal/izin-denemesi"
 LOG="$HOME/Library/Logs/macwinportal.log"
 : > "$LOG"
 launchctl bootstrap "gui/$(id -u)" "$PL"

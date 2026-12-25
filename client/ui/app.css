@@ -9,6 +9,7 @@ button{cursor:pointer;white-space:nowrap}button:hover{border-color:var(--dim)}bu
 h1{font-size:26px;margin:0}h2{font-size:14px;margin:18px 0 8px}h2:first-child{margin-top:0}p{margin:0}
 label{display:grid;gap:4px;color:var(--dim)}label>input,label>select{color:var(--text)}
 #login{min-height:100%;display:grid;place-items:center;padding:24px}#connect{display:grid;gap:14px;width:min(380px,100%)}#connect p{color:var(--dim)}
+.ver{align-items:center;color:var(--dim)}
 #recents{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow:auto}#recents li{display:flex;gap:6px}#recents .dev{flex:1;padding:8px 12px}#recent h2:last-child{margin-bottom:0}
 #code{font-family:"Cascadia Mono",Consolas,monospace}summary{color:var(--dim);cursor:pointer}details label{margin-top:8px}
 #login-msg:empty{display:none}

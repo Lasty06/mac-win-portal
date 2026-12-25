@@ -1,6 +1,7 @@
 //! Mac ajanı ile Windows istemcisinin ortak protokolü.
 //! Güvenlik: Noise_NNpsk0. 125 bitlik rastgele bağlantı kodunu bilmeyen bağlanamaz.
 pub mod p2p;
+pub mod update;
 
 use serde::{Deserialize, Serialize};
 use snow::{Builder, StatelessTransportState};
@@ -69,6 +70,8 @@ pub enum ClientMsg {
     Schemes { project: String },
     Build { project: String, scheme: String, config: String },
     BuildCancel,
+    /// Mac ajanını son sürüme günceller
+    Update,
     Power { action: String },
 }
 
@@ -83,7 +86,7 @@ pub enum AgentMsg {
     Pong,
     /// Mac tarafı bağlantıyı bilerek kesti
     Bye,
-    Info { host: String, os: String, displays: Vec<Display>, can_capture: bool, can_input: bool },
+    Info { #[serde(default)] version: String, host: String, os: String, displays: Vec<Display>, can_capture: bool, can_input: bool },
     VideoConfig { codec: String, w: u32, h: u32 },
     VideoStopped { error: String },
     Clip { text: String },
@@ -98,6 +101,8 @@ pub enum AgentMsg {
     BuildLog { line: String },
     BuildDone { ok: bool, ipa: String, bundle: String, error: Option<String> },
     Stats { cpu: f32, mem_used: u64, mem_total: u64, disk_free: u64, disk_total: u64, uptime: u64, kbps: u32 },
+    /// Güncelleme bitti (ajan birazdan yeniden başlar) ya da başarısız oldu
+    Updated { version: String, error: Option<String> },
     Error { msg: String },
 }
 

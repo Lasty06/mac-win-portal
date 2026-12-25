@@ -18,6 +18,7 @@ struct Views {
     win: Retained<NSWindow>, status: Retained<NSTextField>, kick: Retained<NSButton>,
     cap: Retained<NSTextField>, inp: Retained<NSTextField>, cap_b: Retained<NSButton>, inp_b: Retained<NSButton>,
     hist: Retained<NSTextField>, copy: Retained<NSButton>, _item: Retained<NSStatusItem>,
+    ver: Retained<NSTextField>, ver_b: Retained<NSButton>,
 }
 pub struct Ivars { code: String, dir: PathBuf, v: RefCell<Option<Views>>, copied: RefCell<u8> }
 
@@ -34,8 +35,6 @@ define_class!(
         fn launched(&self, _n: &NSNotification) {
             self.build();
             self.refresh();
-            // İzin eksikse pencere kendiliğinden açılır; yoksa arka planda sessiz kalır.
-            if !(platform::can_capture() && platform::can_input()) { self.show(); }
         }
         #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
         fn reopen(&self, _a: &NSApplication, _v: bool) -> bool { self.show(); true }
@@ -56,6 +55,12 @@ define_class!(
         fn capture(&self, _t: &AnyObject) { settings("Privacy_ScreenCapture"); }
         #[unsafe(method(input:))]
         fn input(&self, _t: &AnyObject) { settings("Privacy_Accessibility"); }
+        #[unsafe(method(update:))]
+        fn update(&self, _t: &AnyObject) {
+            let u = state::upd();
+            let ready = u.latest.is_some_and(|l| proto::update::newer(&l, crate::VERSION));
+            std::thread::spawn(move || if ready { if crate::update().is_ok() { crate::restart(); } } else { crate::check_update(); });
+        }
         #[unsafe(method(renew:))]
         fn renew(&self, _t: &AnyObject) {
             let a = NSAlert::new(self.mtm());
@@ -65,7 +70,7 @@ define_class!(
             a.addButtonWithTitle(&s(tr("Vazgeç", "Cancel")));
             if a.runModal() != NSAlertFirstButtonReturn { return; }
             match crate::load_code(true) {
-                Ok(_) => crate::restart_showing(),
+                Ok(_) => crate::restart(),
                 Err(e) => eprintln!("kod yenilenemedi: {e}"),
             }
         }
@@ -134,8 +139,13 @@ impl Ui {
         let h_hist = self.label(tr("Son bağlantılar", "Recent connections"), 13.0, true, false);
         let hist = self.label("", 13.0, false, false);
         hist.setMaximumNumberOfLines(0);
-        let all = self.stack(&[&title, &row1, &h_code, &code, &row2, &hint, &h_perm, &row3, &row4, &h_hist, &hist], true, 8.0);
-        for v in [&*row1 as &NSView, &hint, &row4] { all.setCustomSpacing_afterView(20.0, v); }
+        let ver = self.label("", 12.0, false, true);
+        ver.setPreferredMaxLayoutWidth(280.0);
+        ver.setMaximumNumberOfLines(3);
+        let ver_b = self.button("", sel!(update:));
+        let row5 = self.stack(&[&ver, &ver_b], false, 8.0);
+        let all = self.stack(&[&title, &row1, &h_code, &code, &row2, &hint, &h_perm, &row3, &row4, &h_hist, &hist, &row5], true, 8.0);
+        for v in [&*row1 as &NSView, &hint, &row4, &hist] { all.setCustomSpacing_afterView(20.0, v); }
         all.setEdgeInsets(NSEdgeInsets { top: 20.0, left: 24.0, bottom: 24.0, right: 24.0 });
 
         let win = unsafe {
@@ -160,7 +170,7 @@ impl Ui {
             unsafe { i.setTarget(Some(self)) };
         }
         item.setMenu(Some(&m));
-        *self.ivars().v.borrow_mut() = Some(Views { win, status, kick, cap, inp, cap_b, inp_b, hist, copy, _item: item });
+        *self.ivars().v.borrow_mut() = Some(Views { win, status, kick, cap, inp, cap_b, inp_b, hist, copy, _item: item, ver, ver_b });
         unsafe { NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(1.0, self, sel!(tick:), None, true) };
     }
     fn show(&self) {
@@ -174,6 +184,16 @@ impl Ui {
     fn refresh(&self) {
         let b = self.ivars().v.borrow();
         let Some(v) = &*b else { return };
+        crate::VISIBLE.store(v.win.isVisible(), std::sync::atomic::Ordering::SeqCst);
+        let u = state::upd();
+        let ready = u.latest.as_ref().is_some_and(|l| proto::update::newer(l, crate::VERSION));
+        let what = if u.busy { tr("işlem sürüyor…", "working…").into() }
+            else if let Some(e) = &u.error { format!("{}: {}", tr("güncelleme sorunu", "update problem"), e.chars().take(120).collect::<String>()) }
+            else if ready { format!("{} {}", u.latest.as_deref().unwrap_or(""), tr("hazır", "available")) }
+            else if u.latest.is_some() { tr("güncel", "up to date").into() } else { String::new() };
+        v.ver.setStringValue(&s(&format!("{} {}{}{what}", tr("Sürüm", "Version"), crate::VERSION, if what.is_empty() { "" } else { ", " })));
+        v.ver_b.setTitle(&s(if ready { tr("Güncelle", "Update") } else { tr("Güncelleme denetle", "Check for updates") }));
+        v.ver_b.setEnabled(!u.busy);
         let (online, h) = state::snapshot();
         let live: Vec<&str> = h.iter().filter(|e| e.live != 0).map(|e| e.name.as_str()).collect();
         v.status.setStringValue(&s(&if !live.is_empty() { format!("{}: {}", tr("Bağlı", "Connected"), live.join(", ")) }
