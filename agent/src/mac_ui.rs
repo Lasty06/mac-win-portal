@@ -18,7 +18,7 @@ struct Views {
     win: Retained<NSWindow>, status: Retained<NSTextField>, kick: Retained<NSButton>,
     cap: Retained<NSTextField>, inp: Retained<NSTextField>, cap_b: Retained<NSButton>, inp_b: Retained<NSButton>,
     hist: Retained<NSTextField>, copy: Retained<NSButton>, _item: Retained<NSStatusItem>,
-    ver: Retained<NSTextField>, ver_b: Retained<NSButton>,
+    ver: Retained<NSTextField>, fwd: Retained<NSTextField>, ver_b: Retained<NSButton>,
 }
 pub struct Ivars { code: String, dir: PathBuf, v: RefCell<Option<Views>>, copied: RefCell<u8> }
 
@@ -130,6 +130,8 @@ impl Ui {
         hint.setPreferredMaxLayoutWidth(420.0);
         hint.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
         hint.setMaximumNumberOfLines(0);
+        let fwd = self.label("", 12.0, false, true);
+        fwd.setSelectable(true);
         let h_perm = self.label(tr("İzinler", "Permissions"), 13.0, true, false);
         let (cap, inp) = (self.label("", 13.0, false, false), self.label("", 13.0, false, false));
         let cap_b = self.button(tr("Ayarları aç", "Open Settings"), sel!(capture:));
@@ -144,8 +146,8 @@ impl Ui {
         ver.setMaximumNumberOfLines(3);
         let ver_b = self.button("", sel!(update:));
         let row5 = self.stack(&[&ver, &ver_b], false, 8.0);
-        let all = self.stack(&[&title, &row1, &h_code, &code, &row2, &hint, &h_perm, &row3, &row4, &h_hist, &hist, &row5], true, 8.0);
-        for v in [&*row1 as &NSView, &hint, &row4, &hist] { all.setCustomSpacing_afterView(20.0, v); }
+        let all = self.stack(&[&title, &row1, &h_code, &code, &row2, &hint, &fwd, &h_perm, &row3, &row4, &h_hist, &hist, &row5], true, 8.0);
+        for v in [&*row1 as &NSView, &fwd, &row4, &hist] { all.setCustomSpacing_afterView(20.0, v); }
         all.setEdgeInsets(NSEdgeInsets { top: 20.0, left: 24.0, bottom: 24.0, right: 24.0 });
 
         let win = unsafe {
@@ -170,7 +172,7 @@ impl Ui {
             unsafe { i.setTarget(Some(self)) };
         }
         item.setMenu(Some(&m));
-        *self.ivars().v.borrow_mut() = Some(Views { win, status, kick, cap, inp, cap_b, inp_b, hist, copy, _item: item, ver, ver_b });
+        *self.ivars().v.borrow_mut() = Some(Views { win, status, kick, cap, inp, cap_b, inp_b, hist, copy, _item: item, ver, fwd, ver_b });
         unsafe { NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(1.0, self, sel!(tick:), None, true) };
     }
     fn show(&self) {
@@ -194,6 +196,7 @@ impl Ui {
         v.ver.setStringValue(&s(&format!("{} {}{}{what}", tr("Sürüm", "Version"), crate::VERSION, if what.is_empty() { "" } else { ", " })));
         v.ver_b.setTitle(&s(if ready { tr("Güncelle", "Update") } else { tr("Güncelleme denetle", "Check for updates") }));
         v.ver_b.setEnabled(!u.busy);
+        v.fwd.setStringValue(&s(&state::forward_target().map_or(String::new(), |(ip, p)| format!("{}: UDP {p} → {ip}:{p}", tr("Port yönlendirme (isteğe bağlı)", "Port forwarding (optional)")))));
         let (online, h) = state::snapshot();
         let live: Vec<&str> = h.iter().filter(|e| e.live != 0).map(|e| e.name.as_str()).collect();
         v.status.setStringValue(&s(&if !live.is_empty() { format!("{}: {}", tr("Bağlı", "Connected"), live.join(", ")) }
@@ -233,7 +236,7 @@ impl Ui {
 pub fn run(code: String, dir: PathBuf) {
     let mtm = MainThreadMarker::new().expect("ana iş parçacığı değil");
     let app = NSApplication::sharedApplication(mtm);
-    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     let ui = Ui::alloc(mtm).set_ivars(Ivars { code, dir, v: RefCell::new(None), copied: RefCell::new(0) });
     let ui: Retained<Ui> = unsafe { msg_send![super(ui), init] };
     app.setDelegate(Some(ProtocolObject::from_ref(&*ui)));

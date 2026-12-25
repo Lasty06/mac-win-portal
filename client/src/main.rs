@@ -37,8 +37,10 @@ fn downloads() -> PathBuf {
 #[serde(tag = "t", rename_all = "snake_case")]
 enum Local {
     Save { config: Value },
-    /// `addr` boşsa kodla internet üzerinden, doluysa doğrudan bu adrese bağlanır.
+    /// `addr`: Mac'in bilinen dış adresi (isteğe bağlı); `tcp:` ile başlarsa yalnızca o adrese TCP ile bağlanır.
     Connect { code: String, #[serde(default)] addr: String },
+    /// Mac şu an ulaşılabilir mi?
+    Probe { code: String, #[serde(default)] addr: String },
     Disconnect,
     Download { path: String },
     /// Mac'teki .ipa'yı indirip seçili cihaza kurar ve başlatır.
@@ -249,6 +251,10 @@ impl Sess {
                     }
                 });
             }
+            Local::Probe { code, addr } => {
+                let rt = tokio::runtime::Handle::current();
+                std::thread::spawn(move || { let ok = probe(&rt, &addr, &code); ui.local(json!({"t": "status", "code": code, "ok": ok})); });
+            }
             Local::Disconnect => self.disconnect(),
             Local::Download { path } => self.download(path, Purpose::Save),
             Local::Install { path, bundle, udid } => {
@@ -340,19 +346,30 @@ fn fail(d: Download, ui: &Ui, e: String) {
 }
 fn fail_downloads(dl: &Downloads, ui: &Ui) { for (_, d) in dl.lock().unwrap().drain() { fail(d, ui, "bağlantı koptu".into()); } }
 
+static EP: tokio::sync::OnceCell<iroh::Endpoint> = tokio::sync::OnceCell::const_new();
+fn resolve(a: &str) -> Result<std::net::SocketAddr, String> {
+    let full = if a.contains(':') { a.to_string() } else { format!("{a}:{PORT}") };
+    full.to_socket_addrs().ok().and_then(|a| { let v: Vec<_> = a.collect(); v.iter().find(|x| x.is_ipv4()).or(v.first()).copied() }).ok_or(format!("Adres bulunamadı: {a}"))
+}
+fn probe(rt: &tokio::runtime::Handle, addr: &str, code: &str) -> bool {
+    let Some(sec) = parse_code(code) else { return false };
+    if let Some(a) = addr.trim().strip_prefix("tcp:") { return resolve(a).is_ok_and(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).is_ok()); }
+    let hint = resolve(addr.trim()).ok();
+    rt.block_on(async { match EP.get_or_try_init(p2p::client).await { Ok(ep) => p2p::reachable(ep, &sec, hint).await, Err(_) => false } })
+}
+
 /// Bağlantı bitene kadar döner. Hata: (yeniden denemek anlamsız mı, açıklama)
 fn mac_loop(rt: &tokio::runtime::Handle, addr: &str, code: &str, n: u32, mac: &Mac, dl: &Downloads, ui: &Ui) -> Result<(), (bool, String)> {
-    static EP: tokio::sync::OnceCell<iroh::Endpoint> = tokio::sync::OnceCell::const_new();
     let sec = parse_code(code).ok_or((true, "Bağlantı kodu geçersiz: 25 harf ve rakamdan oluşmalı".to_string()))?;
     let addr = addr.trim();
-    let (s, route) = if addr.is_empty() {
+    let (s, route) = if !addr.starts_with("tcp:") {
+        let hint = if addr.is_empty() { None } else { Some(resolve(addr).map_err(|e| (false, e))?) };
         rt.block_on(async {
             let ep = EP.get_or_try_init(p2p::client).await.map_err(|e| (false, format!("Ağ açılamadı: {e}")))?;
-            p2p::dial(ep, &sec).await.map_err(|e| (false, format!("Mac bulunamadı. Kodu, Mac'in açık ve internete bağlı olduğunu kontrol edin. ({e})")))
+            p2p::dial(ep, &sec, hint).await.map_err(|e| (false, format!("Mac bulunamadı. Kodu, Mac'in açık ve internete bağlı olduğunu kontrol edin. ({e})")))
         })?
     } else {
-        let full = if addr.contains(':') { addr.to_string() } else { format!("{addr}:{PORT}") };
-        let sa = full.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or((false, format!("Adres bulunamadı: {addr}")))?;
+        let sa = resolve(&addr[4..]).map_err(|e| (false, e))?;
         (TcpStream::connect_timeout(&sa, Duration::from_secs(8)).map_err(|e| (false, format!("Mac'e ulaşılamadı: {e}")))?, p2p::Route::new(1.into()))
     };
     let (mut r, w) = secure(s, &sec.psk, true).map_err(|_| (false, "Mac bağlantıyı reddetti. Bağlantı kodunu kontrol edin.".to_string()))?;

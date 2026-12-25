@@ -7,7 +7,7 @@ const T: Record<string, [string, string]> = {
   ver: ["Sürüm", "Version"], check: ["Güncelleme denetle", "Check for updates"], update: ["Güncelle", "Update"], upd_to: ["sürümüne güncelle", ": update now"], current: ["güncel", "up to date"], ready: ["hazır", "available"], updating: ["Güncelleniyor…", "Updating…"], checking: ["Denetleniyor…", "Checking…"],
   mac_ver: ["Mac'teki sürüm", "Version on the Mac"], mac_upd: ["Mac'i güncelle", "Update the Mac"], mac_done: ["Mac güncellendi, yeniden başlıyor", "The Mac was updated and is restarting"], mac_old: ["Mac için yeni sürüm hazır. Mac sekmesinden güncelleyebilirsiniz.", "A new version is available for the Mac. Update it from the Mac tab."],
   recent: ["Son bağlantılar", "Recent connections"], new_conn: ["Yeni bağlantı", "New connection"], remove: ["Listeden kaldır", "Remove from list"], last: ["Son bağlantı", "Last connected"], bye: ["Bağlantı Mac'ten kesildi.", "The Mac ended the connection."],
-  addr: ["Yerel ağ adresi (isteğe bağlı)", "Local network address (optional)"], advanced: ["Gelişmiş", "Advanced"], code: ["Bağlantı kodu", "Connection code"], r1: ["doğrudan", "direct"], r2: ["aktarma sunucusu", "relayed"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
+  addr: ["Mac'in dış IP adresi (isteğe bağlı)", "Public IP address of the Mac (optional)"], addr_help: ["Ofiste port yönlendirmesi yaptıysanız girin. Boş bırakırsanız Mac yalnızca kodla bulunur.", "Enter it if you set up port forwarding at the office. Leave it empty to find the Mac by code only."], s_on: ["Aktif", "Online"], s_off: ["Pasif", "Offline"], s_wait: ["Kontrol ediliyor", "Checking"], edit: ["Düzenle", "Edit"], advanced: ["Gelişmiş", "Advanced"], code: ["Bağlantı kodu", "Connection code"], r1: ["doğrudan", "direct"], r2: ["aktarma sunucusu", "relayed"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
   screen: ["Ekran", "Screen"], devices: ["Cihazlar", "Devices"], term: ["Terminal", "Terminal"], files: ["Dosyalar", "Files"], mac: ["Mac", "Mac"],
   display: ["Monitör", "Display"], res: ["Çözünürlük", "Resolution"], fps: ["Kare hızı", "Frame rate"], quality: ["Kalite", "Quality"], native: ["Tam çözünürlük", "Native"],
   q_low: ["Düşük kalite", "Low quality"], q_mid: ["Orta kalite", "Medium quality"], q_high: ["Yüksek kalite", "High quality"],
@@ -57,28 +57,48 @@ function note(ok: boolean, msg: string) {
   $("notes").append(d);
   setTimeout(() => d.remove(), ok ? 5000 : 12000);
 }
-function status(s: string) { $("status").textContent = s; }
+function status(s: string) { $("status").textContent = s; $("conn").className = up ? "dot on" : "dot"; }
+// Mac'lerin durumu: undefined kontrol ediliyor, true aktif, false pasif
+const alive: Record<string, boolean | undefined> = {}, asking = new Set<string>();
+function probeAll() {
+  if ($("login").hidden || document.hidden) return;
+  for (const r of cfg.recents ?? []) if (!asking.has(r.code)) { asking.add(r.code); local({ t: "probe", code: r.code, addr: r.addr ?? "" }); }
+}
+setInterval(probeAll, 20000);
+document.addEventListener("visibilitychange", probeAll);
+function showAlive() {
+  document.querySelectorAll<HTMLElement>("#recents .st").forEach((s) => {
+    const v = alive[s.dataset.code!];
+    s.replaceChildren(el("span", v === undefined ? "dot" : v ? "dot on" : "dot off"), t(v === undefined ? "s_wait" : v ? "s_on" : "s_off"));
+  });
+}
 function toLogin(msg = "") {
   want = up = false; clearTimeout(retry);
   $("login-msg").textContent = msg; $("login-msg").className = msg ? "bad" : "";
-  $("app").hidden = true; $("login").hidden = false; showRecents();
+  $("app").hidden = true; $("login").hidden = false;
+  for (const k in alive) delete alive[k];
+  showRecents(); probeAll();
 }
 function showRecents() {
   $("recent").hidden = !cfg.recents?.length;
   $("recents").replaceChildren(...(cfg.recents ?? []).map((r: Obj) => {
     const li = el("li"), b = el("button", "dev", r.host), x = el("button", "", "×");
     if (r.at) b.append(el("small", "", `${t("last")}: ${new Date(r.at).toLocaleString(cfg.lang, { dateStyle: "medium", timeStyle: "short" })}`));
-    (b as HTMLButtonElement).type = (x as HTMLButtonElement).type = "button";
+    const s = el("span", "st"), g = el("button", "", "✎"); s.dataset.code = r.code; b.append(s);
+    (b as HTMLButtonElement).type = (x as HTMLButtonElement).type = (g as HTMLButtonElement).type = "button";
+    g.title = t("edit"); g.setAttribute("aria-label", `${t("edit")}: ${r.host}`);
+    g.onclick = () => { $<HTMLInputElement>("code").value = r.code; $<HTMLInputElement>("addr").value = r.addr ?? ""; $<HTMLDetailsElement>("adv").open = true; $("addr").focus(); };
     b.onclick = () => { cfg.code = r.code; cfg.addr = r.addr; connect(); };
     x.title = t("remove"); x.setAttribute("aria-label", `${t("remove")}: ${r.host}`);
     x.onclick = () => { cfg.recents = cfg.recents.filter((o: Obj) => o !== r); if (cfg.code === r.code) cfg.code = ""; save(); showRecents(); };
-    li.append(b, x); return li;
+    li.append(b, g, x); return li;
   }));
+  showAlive();
 }
 function remember(name: string) {
   const r = { code: cfg.code, addr: cfg.addr ?? "", host: name.replace(/\.local$/, "") || "Mac", at: Date.now() };
   cfg.recents = [r, ...cfg.recents.filter((o: Obj) => o.code !== r.code)].slice(0, 8);
-  $<HTMLInputElement>("code").value = ""; save();
+  $<HTMLInputElement>("code").value = $<HTMLInputElement>("addr").value = ""; $<HTMLDetailsElement>("adv").open = false; save();
 }
 function connect() {
   want = true; clearTimeout(retry);
@@ -92,8 +112,9 @@ function onLocal(m: Obj) {
       cfg = { lang: "tr", swap: true, maxw: "1920", fps: "60", kbps: "10000", root: "~", ...m.config };
       // 0.2.1 ve öncesi tek kod saklardı; listeye taşı.
       cfg.recents ??= cfg.code ? [{ code: cfg.code, addr: cfg.addr ?? "", host: "Mac", at: 0 }] : [];
-      applyConfig();
+      applyConfig(); probeAll();
       break;
+    case "status": asking.delete(m.code); alive[m.code] = m.ok; showAlive(); break;
     case "connected": up = true; $("login").hidden = true; $("app").hidden = false; $("login-msg").textContent = ""; status(t("connected")); break;
     case "disconnected":
       up = false; stopVideo(); resetTerms(); building(false);

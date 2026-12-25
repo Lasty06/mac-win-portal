@@ -1,13 +1,13 @@
-//! Çalışan bir ajanı dener: probe <bağlantı kodu> [adres:port]
+//! Çalışan bir ajanı dener: probe <bağlantı kodu> [tcp:adres:port | dış adres:port]
 use proto::*;
 use std::time::{Duration, Instant};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let sec = parse_code(&a[1]).expect("kod");
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let (s, route) = match a.get(2) {
+    let (s, route) = match a.get(2).and_then(|x| x.strip_prefix("tcp:")) {
         Some(addr) => (std::net::TcpStream::connect(addr).expect("bağlanamadı"), Default::default()),
-        None => rt.block_on(async { let ep = p2p::client().await.unwrap(); p2p::dial(&ep, &sec).await.map(|r| { std::mem::forget(ep); r }) }).expect("internetten bağlanamadı"),
+        None => rt.block_on(async { let ep = p2p::client().await.unwrap(); { let h = a.get(2).map(|x| x.parse().expect("adres")); assert!(p2p::reachable(&ep, &sec, h).await, "durum sorgusu"); println!("durum: aktif"); p2p::dial(&ep, &sec, h).await }.map(|r| { std::mem::forget(ep); r }) }).expect("internetten bağlanamadı"),
     };
     let (mut r, w) = secure(s, &sec.psk, true).expect("el sıkışma");
     let o = Outbox::spawn(w);

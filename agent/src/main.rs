@@ -176,12 +176,19 @@ fn network(bind: Option<SocketAddr>, sec: proto::Secret) {
     }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
+        let mut tries = 0;
         let ep = loop {
-            match proto::p2p::listen(&sec).await {
+            // Port başka bir programdaysa bir süre sonra rastgele portla devam et.
+            let port = if tries < 4 { proto::PORT } else { 0 };
+            tries += 1;
+            match proto::p2p::listen(&sec, port).await {
                 Ok(e) => break e,
                 Err(e) => { eprintln!("ağ açılamadı: {e}"); tokio::time::sleep(Duration::from_secs(5)).await; }
             }
         };
+        let port = ep.bound_sockets().iter().find(|a| a.is_ipv4()).map_or(0, |a| a.port());
+        eprintln!("UDP portu: {port}");
+        state::set_port(port);
         let e2 = ep.clone();
         tokio::spawn(async move { e2.online().await; state::online(); eprintln!("Çevrimiçi"); });
         proto::p2p::serve(ep, move |s, who| handle(s, who, psk)).await;

@@ -30,6 +30,9 @@ jobs:
           for i in $(seq 30); do grep -q Çevrimiçi agent.log && break; sleep 1; done
           # Adres vermeden, yalnızca kodla ve gerçek internet üzerinden bağlan.
           cargo run --locked -q -p proto --example probe -- "$CODE" || { cat agent.log; exit 1; }
+          # Yanlış dış adres verilse bile kodla bulunmalı.
+          cargo run --locked -q -p proto --example probe -- "$CODE" 192.0.2.1:47820
+          grep -q 'UDP portu: 47820' agent.log
           kill -0 $P || { cat agent.log; exit 1; }
           cat agent.log; kill $P
       - name: Kurulum betiğini dene
@@ -42,6 +45,10 @@ jobs:
           launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
           pgrep -f MacWinPortalAgent.app
           test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
+          # Uygulamalar klasöründen açınca pencere gelmeli, adı ve simgesi görünmeli.
+          mdls -name kMDItemDisplayName ~/Applications/MacWinPortalAgent.app || true
+          osascript -e 'POSIX path of (path to application id "com.macwinportal.agent")'
+          open "/Applications/MacWin Portal.app"
           # Finder'dan açma ikinci kopya bırakmamalı.
           open ~/Applications/MacWinPortalAgent.app; sleep 12
           test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1

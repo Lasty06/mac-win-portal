@@ -11,7 +11,7 @@
     <div id="recent" hidden><h2 data-i="recent"></h2><ul id="recents"></ul><h2 data-i="new_conn"></h2></div>
     <p data-i="login_help"></p>
     <label><span data-i="code"></span><input id="code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
-    <details id="adv"><summary data-i="advanced"></summary><label><span data-i="addr"></span><input id="addr" autocomplete="off" spellcheck="false"></label></details>
+    <details id="adv"><summary data-i="advanced"></summary><label><span data-i="addr"></span><input id="addr" autocomplete="off" spellcheck="false" placeholder="203.0.113.5"></label><p data-i="addr_help"></p></details>
     <button class="primary" id="go" data-i="connect"></button>
     <p id="login-msg" role="status"></p>
     <div class="row ver"><span id="ver"></span><button type="button" id="upd"></button></div>
@@ -24,7 +24,7 @@
       <button data-tab="term" data-i="term"></button><button data-tab="files" data-i="files"></button><button data-tab="mac" data-i="mac"></button>
     </nav>
     <button id="updtop" class="primary" hidden></button>
-    <span id="status" role="status"></span>
+    <span id="conn" class="dot"></span><span id="status" role="status"></span>
     <select id="lang" aria-label="Dil / Language"><option value="tr">Türkçe</option><option value="en">English</option></select>
     <button id="bye" data-i="disconnect"></button>
   </header>

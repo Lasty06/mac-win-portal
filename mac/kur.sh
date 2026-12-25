@@ -64,6 +64,10 @@ if [ -n "$FINAL" ]; then
   rm -rf "$OLD"
   APP="$FINAL"
 fi
+# Uygulamalar klasöründe de görünsün; oradaki başka bir şeyin üzerine yazma.
+LINK="/Applications/MacWin Portal.app"
+if [ -L "$LINK" ] || [ ! -e "$LINK" ]; then ln -sfn "$APP" "$LINK" 2>/dev/null || true; fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
 cat > "$PL" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -93,7 +97,7 @@ if ! state | grep -q 'ekran=true girdi=true'; then
   launchctl kickstart -k "gui/$(id -u)/$ID"
   sleep 2
   open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" || true
-  echo; echo "Sistem Ayarları'nda MacWinPortalAgent'ı iki yerde açın:"
+  echo; echo "Sistem Ayarları'nda MacWin Portal'ı (MacWinPortalAgent adıyla da görünebilir) iki yerde açın:"
   echo "  Gizlilik ve Güvenlik > Ekran Kaydı"
   echo "  Gizlilik ve Güvenlik > Erişilebilirlik"
   echo "Listede yoksa + düğmesiyle ekleyin: $APP"
@@ -105,4 +109,4 @@ if state | grep -q 'ekran=true girdi=true'; then echo "Her şey hazır."; else e
 # Kodu, izinleri ve geçmişi gösteren pencereyi aç.
 sleep 1
 open "$APP"
-echo "MacWin Portal penceresini sonradan menü çubuğundaki simgeden veya Uygulamalar klasörünüzden açabilirsiniz."
+echo "MacWin Portal penceresini sonradan Dock'tan veya Uygulamalar klasöründen açabilirsiniz."

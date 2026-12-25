@@ -51,6 +51,18 @@ pub fn load(dir: &std::path::Path) {
     s.history = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     s.file = Some(f);
 }
+static PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+pub fn set_port(p: u16) { PORT.store(p, std::sync::atomic::Ordering::Relaxed); }
+/// Port yönlendirmesinin hedefi: yerel IP ve UDP portu
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn forward_target() -> Option<(std::net::IpAddr, u16)> {
+    let p = PORT.load(std::sync::atomic::Ordering::Relaxed);
+    if p == 0 { return None; }
+    // UDP connect paket göndermez; yalnızca hangi ağ kartının kullanılacağını söyler.
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("1.1.1.1:53").ok()?;
+    Some((s.local_addr().ok()?.ip(), p))
+}
 pub fn online() { S.lock().unwrap().online = true; }
 pub fn begin(o: &Outbox) -> u64 {
     let mut s = S.lock().unwrap();
