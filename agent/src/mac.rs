@@ -105,12 +105,15 @@ fn shareable() -> Result<Shared<Retained<SCShareableContent>>, String> {
 }
 
 pub fn start_video(display: u32, max_w: u32, fps: u32, sink: Arc<Sink>) -> Result<Video, String> {
-    if !can_capture() { return Err("Ekran Kaydı izni yok: Sistem Ayarları > Gizlilik ve Güvenlik".into()); }
     // Uykudaki ekranı uyandır, oturum boyunca açık tut.
     let _ = Command::new("caffeinate").args(["-u", "-t", "2"]).spawn().map(|mut c| std::thread::spawn(move || c.wait()));
     let awake = Command::new("caffeinate").arg("-d").spawn().ok();
     autoreleasepool(|_| unsafe {
-        let content = shareable()?;
+        // İzin denetimi yanlış "yok" diyebilir; önce dene, asıl hatayı bildir.
+        let content = shareable().map_err(|e| {
+            eprintln!("Ekran alınamadı: {e} (izin={})", can_capture());
+            if can_capture() { e } else { format!("Mac'te Ekran Kaydı izni bekleniyor: Sistem Ayarları > Gizlilik ve Güvenlik > Ekran Kaydı > MacWinPortalAgent. ({e})") }
+        })?;
         let list = content.0.displays();
         let disp = list.iter().find(|d| d.displayID() == display).or_else(|| list.iter().next()).ok_or("ekran bulunamadı")?;
         let (pw, ph) = pixels(disp.displayID());

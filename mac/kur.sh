@@ -61,9 +61,26 @@ cat > "$PL" <<P
 <key>StandardErrorPath</key><string>$HOME/Library/Logs/macwinportal.log</string>
 </dict></plist>
 P
+LOG="$HOME/Library/Logs/macwinportal.log"
+: > "$LOG"
 launchctl bootstrap "gui/$(id -u)" "$PL"
-sleep 2
+state() { grep '^İzinler:' "$LOG" | tail -1; }
+for _ in $(seq 10); do [ -n "$(state)" ] && break; sleep 1; done
 echo; echo "Kuruldu. Windows'taki MacWin Portal'a şu kodu girin (kimseyle paylaşmayın):"
 echo "$PAIR"
-echo; echo "Açılan pencerelerden MacWinPortalAgent için Ekran Kaydı ve Erişilebilirlik izni verin, sonra:"
-echo "  launchctl kickstart -k gui/$(id -u)/$ID"
+if ! state | grep -q 'ekran=true girdi=true'; then
+  # Önceki sürüme bağlı kalmış izin kayıtları listede açık görünür ama geçmez; sil ve yeniden sor.
+  tccutil reset ScreenCapture "$ID" >/dev/null || true
+  tccutil reset Accessibility "$ID" >/dev/null || true
+  launchctl kickstart -k "gui/$(id -u)/$ID"
+  sleep 2
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" || true
+  echo; echo "Sistem Ayarları'nda MacWinPortalAgent'ı iki yerde açın:"
+  echo "  Gizlilik ve Güvenlik > Ekran Kaydı"
+  echo "  Gizlilik ve Güvenlik > Erişilebilirlik"
+  echo "Listede yoksa + düğmesiyle ekleyin: $APP"
+  echo "İzinler bekleniyor (en çok 5 dakika)..."
+  for _ in $(seq 100); do state | grep -q 'ekran=true girdi=true' && break; sleep 3; done
+fi
+echo "$(state)"
+if state | grep -q 'ekran=true girdi=true'; then echo "Her şey hazır."; else echo "İzinler henüz tamam değil. Verdiğinizde ajan bunu kendisi algılar."; fi

@@ -6,7 +6,7 @@ Evdeki Windows 11'den ofisteki Mac mini'yi yönetir; Mac'te derlenen iOS uygulam
 1. Xcode'u kurup bir kez açın, Apple hesabınızı ekleyin.
 2. [Releases](https://github.com/Lasty06/mac-win-portal/releases/latest) sayfasından `MacWinPortal-Mac.zip` dosyasını indirip açın.
 3. Terminal'de açılan klasöre girip `bash kur.sh` çalıştırın; yazdığı **bağlantı kodunu** not edin.
-4. Sistem Ayarları > Gizlilik ve Güvenlik: MacWinPortalAgent için **Ekran Kaydı** ve **Erişilebilirlik** izinlerini açın, betiğin son satırındaki komutla ajanı yeniden başlatın.
+4. Betik Sistem Ayarları'nı açınca MacWinPortalAgent için **Ekran Kaydı** ve **Erişilebilirlik** izinlerini verin; ajan bunu kendisi algılar.
 5. Sistem Ayarları > Enerji: elektrik kesintisinden sonra otomatik başlatmayı açın.
 6. Ajan, kullanıcı oturumu açıkken çalışır. Yeniden başlatmada kendiliğinden gelmesi için otomatik oturum açma gerekir; FileVault açıkken bu kullanılamaz.
 

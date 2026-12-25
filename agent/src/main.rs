@@ -50,6 +50,21 @@ fn handle(s: TcpStream, who: String, psk: [u8; 32]) {
     });
 }
 
+/// macOS, Ekran Kaydı iznini çalışan sürece yansıtmaz. Taze bir alt süreçle yoklar; izin
+/// değişince çıkar ve launchd ajanı yeni izinle yeniden başlatır.
+fn watch_permissions(old: (bool, bool)) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    loop {
+        std::thread::sleep(Duration::from_secs(3));
+        let Ok(o) = std::process::Command::new(&exe).arg("--check").output() else { continue };
+        let s = String::from_utf8_lossy(&o.stdout).to_string();
+        let v: Vec<bool> = s.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if let [c, i] = v[..] {
+            if (c && !old.0) || (i && !old.1) { eprintln!("İzin verildi, yeniden başlatılıyor"); std::process::exit(0); }
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1));
@@ -59,9 +74,18 @@ fn main() {
         println!("Bağlantı kodu: {code}");
         return;
     }
+    if has("--check") {
+        println!("{} {}", platform::can_capture(), platform::can_input());
+        return;
+    }
     let sec = proto::parse_code(&code).unwrap();
     let psk = sec.psk;
-    platform::ask_permissions();
+    let now = (platform::can_capture(), platform::can_input());
+    eprintln!("İzinler: ekran={} girdi={}", now.0, now.1);
+    if !(now.0 && now.1) {
+        platform::ask_permissions();
+        std::thread::spawn(move || watch_permissions(now));
+    }
     // Mac mini uyumasın; ekran yine de kapanabilir.
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("caffeinate").args(["-ims", "-w", &std::process::id().to_string()]).spawn();

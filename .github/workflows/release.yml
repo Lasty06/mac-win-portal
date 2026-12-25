@@ -38,6 +38,7 @@ jobs:
           bash MacWinPortal-Mac/kur.sh > kur.log || { cat kur.log; exit 1; }
           sed -E 's/([0-9A-Z]{5}-){4}[0-9A-Z]{5}/(gizli)/' kur.log
           grep -qE '([0-9A-Z]{5}-){4}[0-9A-Z]{5}' kur.log
+          grep -q 'Her şey hazır' kur.log || tail ~/Library/Logs/macwinportal.log
           launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
           pgrep -f MacWinPortalAgent.app
           bash MacWinPortal-Mac/kaldir.sh
