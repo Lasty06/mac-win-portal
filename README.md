@@ -5,8 +5,8 @@ Evdeki Windows 11'den ofisteki Mac mini'yi yönetir; Mac'te derlenen iOS uygulam
 ## Mac mini kurulumu (bir kez, başındayken)
 1. [Tailscale](https://tailscale.com/download) kurup oturum açın.
 2. Xcode'u kurup bir kez açın, Apple hesabınızı ekleyin.
-3. [Rust](https://rustup.rs) kurun.
-4. Bu klasörde `./mac/kur.sh` çalıştırın; yazdığı **adres** ve **anahtarı** not edin.
+3. [Releases](https://github.com/Lasty06/mac-win-portal/releases/latest) sayfasından `MacWinPortal-Mac.zip` dosyasını indirip açın.
+4. Terminal'de açılan klasöre girip `bash kur.sh` çalıştırın; yazdığı **adres** ve **anahtarı** not edin.
 5. Sistem Ayarları > Gizlilik ve Güvenlik: MacWinPortalAgent için **Ekran Kaydı** ve **Erişilebilirlik** izinlerini açın, betiğin son satırındaki komutla ajanı yeniden başlatın.
 6. Sistem Ayarları > Enerji: elektrik kesintisinden sonra otomatik başlatmayı açın.
 7. Ajan, kullanıcı oturumu açıkken çalışır. Yeniden başlatmada kendiliğinden gelmesi için otomatik oturum açma gerekir; FileVault açıkken bu kullanılamaz.
@@ -16,7 +16,7 @@ Günlük: `~/Library/Logs/macwinportal.log`. Anahtarı yenilemek için `~/.macwi
 ## Windows 11 kurulumu
 1. Aynı hesapla Tailscale kurun.
 2. iPhone sürücüsü için Microsoft Store'dan **Apple Devices** uygulamasını kurun.
-3. `macwinportal.exe` ve `ios.exe` aynı klasörde dursun; `macwinportal.exe`'yi açıp adres ve anahtarı girin.
+3. [Releases](https://github.com/Lasty06/mac-win-portal/releases/latest) sayfasından `MacWinPortal-Windows.zip` dosyasını indirip açın. `macwinportal.exe` ve `ios.exe` aynı klasörde dursun; `macwinportal.exe`'yi açıp adres ve anahtarı girin.
 
 ## iPhone
 - USB ile bağlayıp "Güven"e dokunun; Ayarlar > Gizlilik ve Güvenlik > Geliştirici Modu'nu açın.
@@ -28,6 +28,7 @@ Günlük: `~/Library/Logs/macwinportal.log`. Anahtarı yenilemek için `~/.macwi
 - Anahtara sahip olan Mac'i tamamen yönetir: parola gibi saklayın.
 
 ## Geliştirme
+Mac'te kaynaktan kurmak için Rust kurup `./mac/kur.sh` çalıştırın. `v*` etiketi göndermek yeni bir sürüm yayımlar.
 ```
 cd client/ui && npm install && npm run build     # arayüz
 cargo test && cargo build && node tests/e2e.js   # Linux'ta sahte Mac ile

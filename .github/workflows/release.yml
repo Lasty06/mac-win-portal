@@ -1,0 +1,85 @@
+name: Derle ve yayımla
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { MACOSX_DEPLOYMENT_TARGET: "13.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --locked -p proto -p macwinportal-agent
+      - run: cargo build --locked --release -p macwinportal-agent --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Paketle
+        run: |
+          lipo -create -output agent-universal target/{aarch64,x86_64}-apple-darwin/release/macwinportal-agent
+          mkdir MacWinPortal-Mac
+          ./mac/paketle.sh agent-universal MacWinPortal-Mac/MacWinPortalAgent.app
+          cp mac/kur.sh mac/kaldir.sh README.md MacWinPortal-Mac/
+          codesign --verify --strict --verbose MacWinPortal-Mac/MacWinPortalAgent.app
+          ditto -c -k --keepParent MacWinPortal-Mac MacWinPortal-Mac.zip
+      - name: Ajanı gerçek macOS'ta çalıştır
+        run: |
+          A=MacWinPortal-Mac/MacWinPortalAgent.app/Contents/MacOS/macwinportal-agent
+          KEY=$("$A" --pair | grep -oE '[0-9a-f]{64}')
+          "$A" --bind 127.0.0.1 2> agent.log & P=$!
+          sleep 3
+          cargo run --locked -q -p proto --example probe -- 127.0.0.1:47820 "$KEY" || { cat agent.log; exit 1; }
+          kill -0 $P || { cat agent.log; exit 1; }
+          cat agent.log; kill $P
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: MacWinPortal-Mac.zip }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked -p proto
+      - run: cargo build --locked --release -p macwinportal
+      - name: go-ios
+        run: |
+          git clone -q --depth 1 --branch v1.3.2 https://github.com/danielpaulus/go-ios goios
+          test "$(git -C goios rev-parse HEAD)" = 2fb34682ef12db97c9fafdf99f1dd1d3522604ad
+          cd goios && GOWORK=off CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o ios.exe .
+      - name: Paketle
+        run: |
+          mkdir MacWinPortal-Windows
+          cp target/release/macwinportal.exe goios/ios.exe README.md MacWinPortal-Windows/
+          cp goios/LICENSE MacWinPortal-Windows/go-ios-LICENSE.txt
+          7z a -bso0 MacWinPortal-Windows.zip MacWinPortal-Windows
+      - name: Gerçek Windows'ta çalıştır
+        run: |
+          cd MacWinPortal-Windows
+          ./ios.exe --version
+          ./macwinportal.exe --no-open > ../url.txt & P=$!
+          sleep 4
+          curl -sf http://127.0.0.1:47821/ | grep -q "MacWin Portal"
+          kill $P
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: MacWinPortal-Windows.zip }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          sha256sum *.zip > SHA256SUMS.txt
+          cat > notlar.md <<'N'
+          **Windows 11:** `MacWinPortal-Windows.zip` dosyasını açıp `macwinportal.exe` dosyasını çalıştırın.
+
+          **Mac (Apple silicon ve Intel, macOS 13+):** `MacWinPortal-Mac.zip` dosyasını açın, Terminal'de o klasöre girip `bash kur.sh` çalıştırın.
+
+          Ayrıntılı kurulum README'de. Uygulamalar Microsoft veya Apple tarafından onaylanmış bir sertifikayla imzalı değildir; Windows SmartScreen uyarısı gösterebilir.
+          N
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --title "MacWin Portal $TAG" --notes-file notlar.md *.zip SHA256SUMS.txt

@@ -1,36 +1,32 @@
 #!/bin/bash
 # Mac ajanını derler, imzalar ve oturum açılışında başlayacak şekilde kurar.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-command -v cargo >/dev/null || [ ! -f "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
-command -v cargo >/dev/null || { echo "Rust yok. https://rustup.rs adresinden kurup bu betiği yeniden çalıştırın."; exit 1; }
-xcode-select -p >/dev/null || { echo "Önce Xcode'u kurup bir kez açın."; exit 1; }
+cd "$(dirname "$0")"
+if [ -d MacWinPortalAgent.app ]; then
+  SRC="$PWD/MacWinPortalAgent.app"   # Release paketinden gelen hazır uygulama
+else
+  cd ..
+  command -v cargo >/dev/null || [ ! -f "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
+  command -v cargo >/dev/null || { echo "Rust yok. https://rustup.rs adresinden kurup bu betiği yeniden çalıştırın."; exit 1; }
+  xcode-select -p >/dev/null || { echo "Önce Xcode'u kurup bir kez açın."; exit 1; }
+  cargo build --release -p macwinportal-agent
+  SRC="$PWD/target/MacWinPortalAgent.app"
+  ./mac/paketle.sh target/release/macwinportal-agent "$SRC"
+fi
 
-cargo build --release -p macwinportal-agent
 ID=com.macwinportal.agent
 APP="$HOME/Applications/MacWinPortalAgent.app"
 PL="$HOME/Library/LaunchAgents/$ID.plist"
 launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null || true
-mkdir -p "$APP/Contents/MacOS" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-cp target/release/macwinportal-agent "$APP/Contents/MacOS/"
-cat > "$APP/Contents/Info.plist" <<P
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>$ID</string>
-<key>CFBundleName</key><string>MacWinPortalAgent</string>
-<key>CFBundleExecutable</key><string>macwinportal-agent</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>Uzaktan kilitleme, yeniden başlatma ve kapatma için.</string>
-</dict></plist>
-P
+mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+rm -rf "$APP"
+cp -R "$SRC" "$APP"
+# Paket noter onaylı değil; tarayıcının eklediği karantina işareti ajanın açılmasını engeller.
+xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 # Geliştirici sertifikasıyla imzalanırsa güncellemede gizlilik izinleri korunur.
-SIGN=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')
+SIGN=$(security find-identity -v -p codesigning | awk '/Apple Development/&&!f{print $2; f=1}')
 [ -n "$SIGN" ] || echo "Uyarı: Apple Development sertifikası yok; her güncellemede izinleri yeniden vermeniz gerekir."
-codesign --force --sign "${SIGN:--}" "$APP"
+[ -z "$SIGN" ] || codesign --force --sign "$SIGN" "$APP"
 cat > "$PL" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
