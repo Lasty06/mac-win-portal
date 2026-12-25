@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MacWin Portal</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="login">
+  <form id="connect">
+    <h1>MacWin Portal</h1>
+    <p data-i="login_help"></p>
+    <label><span data-i="addr"></span><input id="addr" placeholder="100.x.y.z" autocomplete="off" spellcheck="false" required></label>
+    <label><span data-i="key"></span><input id="key" type="password" autocomplete="off" required></label>
+    <button class="primary" id="go" data-i="connect"></button>
+    <p id="login-msg" role="status"></p>
+  </form>
+</main>
+<div id="app" hidden>
+  <header>
+    <nav>
+      <button data-tab="screen" data-i="screen"></button><button data-tab="devices" data-i="devices"></button>
+      <button data-tab="term" data-i="term"></button><button data-tab="files" data-i="files"></button><button data-tab="mac" data-i="mac"></button>
+    </nav>
+    <span id="status" role="status"></span>
+    <select id="lang" aria-label="Dil / Language"><option value="tr">Türkçe</option><option value="en">English</option></select>
+    <button id="bye" data-i="disconnect"></button>
+  </header>
+  <section id="screen">
+    <div class="bar">
+      <select id="display" data-a="display"></select>
+      <select id="maxw" data-a="res"><option value="1280">1280</option><option value="1920">1920</option><option value="2560">2560</option><option value="0" data-i="native"></option></select>
+      <select id="fps" data-a="fps"><option>30</option><option>60</option></select>
+      <select id="kbps" data-a="quality"><option value="3000" data-i="q_low"></option><option value="10000" data-i="q_mid"></option><option value="30000" data-i="q_high"></option></select>
+      <label class="check"><input type="checkbox" id="swap"><span data-i="swap"></span></label>
+      <span class="gap"></span>
+      <button data-combo="Space">⌘ Space</button><button data-combo="Tab">⌘ Tab</button><button data-combo="mission" data-i="mission"></button>
+      <button id="full" data-i="full"></button>
+    </div>
+    <div id="stage" tabindex="0"><canvas id="cv"></canvas><p id="stage-msg"></p></div>
+  </section>
+  <section id="devices" hidden>
+    <div class="cols">
+      <div class="side">
+        <h2 data-i="home_devices"></h2>
+        <div id="dev-list"></div>
+        <h2 data-i="project"></h2>
+        <form id="find" class="row"><input id="root" data-a="folder" spellcheck="false"><button data-i="find"></button></form>
+        <label><span data-i="project"></span><select id="project"></select></label>
+        <label><span>Scheme</span><select id="scheme"></select></label>
+        <label><span data-i="config"></span><select id="config"><option>Debug</option><option>Release</option></select></label>
+        <button class="primary" id="run" data-i="run"></button>
+        <button id="cancel" data-i="cancel" hidden></button>
+        <ol id="stages"></ol>
+        <p id="run-msg" role="status"></p>
+      </div>
+      <div class="main">
+        <div class="bar">
+          <input id="filter" data-p="filter" spellcheck="false"><button id="syslog" data-i="syslog_on"></button>
+          <button id="shot" data-i="shot"></button><button id="crash" data-i="crash"></button><span class="gap"></span><button id="clear" data-i="clear"></button>
+        </div>
+        <pre id="log"></pre>
+      </div>
+    </div>
+  </section>
+  <section id="term" hidden><div class="bar"><span id="tabs" class="row"></span><button id="newterm" data-i="newterm"></button></div><div id="terms"></div></section>
+  <section id="files" hidden>
+    <div class="bar"><button id="up" data-i="up"></button><form id="cd"><input id="path" data-a="folder" spellcheck="false"></form>
+      <button id="upload" data-i="upload"></button><input type="file" id="pick" multiple hidden><button id="opendl" data-i="opendl"></button></div>
+    <p class="hint" data-i="drop"></p>
+    <ul id="list"></ul>
+  </section>
+  <section id="mac" hidden>
+    <dl id="stats"></dl>
+    <div class="row">
+      <button data-power="xcode" data-i="p_xcode"></button><button data-power="simulator" data-i="p_sim"></button>
+      <button data-power="lock" data-i="p_lock"></button><button data-power="display_off" data-i="p_disp"></button>
+      <button class="danger" data-power="restart" data-i="p_restart"></button><button class="danger" data-power="shutdown" data-i="p_shutdown"></button>
+    </div>
+  </section>
+  <div id="progress" hidden></div>
+</div>
+<div id="notes" role="status"></div>
+<script src="/app.js"></script>
+</body></html>

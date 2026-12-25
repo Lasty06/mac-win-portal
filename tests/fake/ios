@@ -1,0 +1,9 @@
+#!/bin/bash
+# Test için sahte go-ios
+echo "$*" >> "$FAKE_LOG"
+case "$1" in
+  list) echo '{"deviceList":[{"Udid":"UDID-1","ProductName":"iPhone OS","ProductType":"iPhone17,1","ProductVersion":"26.1","ConnectionType":"USB"}]}';;
+  tunnel) exec sleep 600;;
+  install) f="${2#--path=}"; unzip -tq "$f" >/dev/null || exit 1; echo '{"level":"INFO","msg":"installing"}';;
+  syslog) for i in $(seq 1 100); do echo "Dec 25 Demo[1]: satir $i"; echo "Dec 25 other[2]: gurultu"; done; exec sleep 600;;
+esac

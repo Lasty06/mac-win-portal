@@ -1,0 +1,7 @@
+{
+  "name": "macwinportal-ui",
+  "private": true,
+  "scripts": { "build": "tsc --noEmit && esbuild app.ts --bundle --minify --charset=utf8 --outfile=dist/app.js" },
+  "dependencies": { "@xterm/xterm": "^5.5.0", "@xterm/addon-fit": "^0.10.0" },
+  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.6.0" }
+}

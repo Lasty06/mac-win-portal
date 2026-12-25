@@ -1,0 +1,9 @@
+#!/bin/bash
+# Test için sahte xcodebuild
+P="$HOME/Library/Caches/fakeout"
+case "$*" in
+  *-list*) echo "uyarı: sahte"; echo '{"project":{"name":"Demo","schemes":["Demo","Kirik"]}}';;
+  *-showBuildSettings*) echo '[{"target":"Demo","buildSettings":{"PRODUCT_TYPE":"com.apple.product-type.application","TARGET_BUILD_DIR":"'$P'","WRAPPER_NAME":"Demo.app","PRODUCT_BUNDLE_IDENTIFIER":"com.test.demo"}}]';;
+  *"-scheme Kirik"*) echo "error: Kirik derlenemedi"; exit 65;;
+  *) echo "CompileSwift Demo"; mkdir -p "$P/Demo.app"; head -c 3000000 /dev/urandom > "$P/Demo.app/Demo"; echo "** BUILD SUCCEEDED **";;
+esac
