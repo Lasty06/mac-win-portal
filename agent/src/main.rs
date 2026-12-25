@@ -1,11 +1,14 @@
 //! Mac'te çalışan ajan. Yapılandırma: ~/.macwinportal/agent.json
 mod keys;
 mod session;
+mod state;
 mod video;
 mod xcode;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod platform;
+#[cfg(target_os = "macos")]
+mod mac_ui;
 #[cfg(not(target_os = "macos"))]
 #[path = "mock.rs"]
 mod platform;
@@ -14,10 +17,18 @@ use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-fn load_code(renew: bool) -> std::io::Result<String> {
+fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or("/".into())).join(".macwinportal") }
+
+/// launchd yeniden başlatınca pencere yine açılsın.
+fn restart_showing() -> ! {
+    let _ = std::fs::write(dir().join("show"), "");
+    std::process::exit(0)
+}
+
+pub fn load_code(renew: bool) -> std::io::Result<String> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or("/".into())).join(".macwinportal");
+    let dir = dir();
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     let p = dir.join("agent.json");
     if !renew {
@@ -60,7 +71,7 @@ fn watch_permissions(old: (bool, bool)) {
         let s = String::from_utf8_lossy(&o.stdout).to_string();
         let v: Vec<bool> = s.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if let [c, i] = v[..] {
-            if (c && !old.0) || (i && !old.1) { eprintln!("İzin verildi, yeniden başlatılıyor"); std::process::exit(0); }
+            if (c && !old.0) || (i && !old.1) { eprintln!("İzin verildi, yeniden başlatılıyor"); restart_showing(); }
         }
     }
 }
@@ -78,8 +89,11 @@ fn main() {
         println!("{} {}", platform::can_capture(), platform::can_input());
         return;
     }
+    // Tek kopya: ikinci açılış (Finder'dan çift tıklama) yalnızca çalışan kopyanın penceresini açar.
+    let lock = std::fs::File::create(dir().join("agent.lock")).expect("kilit dosyası");
+    if lock.try_lock().is_err() { let _ = std::fs::write(dir().join("show"), ""); return; }
+    state::load(&dir());
     let sec = proto::parse_code(&code).unwrap();
-    let psk = sec.psk;
     let now = (platform::can_capture(), platform::can_input());
     eprintln!("İzinler: ekran={} girdi={}", now.0, now.1);
     if !(now.0 && now.1) {
@@ -90,11 +104,20 @@ fn main() {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("caffeinate").args(["-ims", "-w", &std::process::id().to_string()]).spawn();
 
+    let bind = opt("--bind").map(|ip| SocketAddr::new(ip.parse::<IpAddr>().expect("--bind geçersiz"), opt("--port").and_then(|p| p.parse().ok()).unwrap_or(proto::PORT)));
+    let net = std::thread::spawn(move || network(bind, sec));
+    #[cfg(target_os = "macos")]
+    mac_ui::run(code, dir()); // AppKit ana iş parçacığını ister
+    let _ = net.join();
+}
+
+fn network(bind: Option<SocketAddr>, sec: proto::Secret) {
+    let psk = sec.psk;
     // --bind: internet yerine yalnızca verilen yerel adresi dinle (yerel ağ ve test için).
-    if let Some(ip) = opt("--bind") {
-        let port = opt("--port").and_then(|p| p.parse().ok()).unwrap_or(proto::PORT);
-        let l = TcpListener::bind(SocketAddr::new(ip.parse::<IpAddr>().expect("--bind geçersiz"), port)).expect("port açılamadı");
-        eprintln!("Dinleniyor: {ip}:{port}");
+    if let Some(a) = bind {
+        let l = TcpListener::bind(a).unwrap_or_else(|e| { eprintln!("{a}: {e}"); std::process::exit(1) });
+        eprintln!("Dinleniyor: {a}");
+        state::online();
         for s in l.incoming().flatten() { let who = s.peer_addr().map_or("?".into(), |a| a.to_string()); handle(s, who, psk); }
         return;
     }
@@ -107,7 +130,7 @@ fn main() {
             }
         };
         let e2 = ep.clone();
-        tokio::spawn(async move { e2.online().await; eprintln!("Çevrimiçi"); });
+        tokio::spawn(async move { e2.online().await; state::online(); eprintln!("Çevrimiçi"); });
         proto::p2p::serve(ep, move |s, who| handle(s, who, psk)).await;
     });
 }

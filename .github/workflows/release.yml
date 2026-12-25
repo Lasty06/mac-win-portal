@@ -35,12 +35,19 @@ jobs:
       - name: Kurulum betiğini dene
         run: |
           rm -rf ~/.macwinportal
-          bash MacWinPortal-Mac/kur.sh > kur.log || { cat kur.log; exit 1; }
+          MACWINPORTAL_WAIT=2 bash MacWinPortal-Mac/kur.sh > kur.log || { cat kur.log; exit 1; }
           sed -E 's/([0-9A-Z]{5}-){4}[0-9A-Z]{5}/(gizli)/' kur.log
           grep -qE '([0-9A-Z]{5}-){4}[0-9A-Z]{5}' kur.log
           grep -q 'Her şey hazır' kur.log || tail ~/Library/Logs/macwinportal.log
           launchctl print "gui/$(id -u)/com.macwinportal.agent" | grep -E 'state|pid'
           pgrep -f MacWinPortalAgent.app
+          test "$(pgrep -x macwinportal-agent | wc -l)" -eq 1
+          sleep 4
+          # Pencerenin görüntüsü günlüğe yazılır; koddaki sır bu geçici makineyle birlikte silinir.
+          screencapture -x ekran.png && sips -s format jpeg -s formatOptions 60 ekran.png --out ekran.jpg >/dev/null
+          echo "EKRAN $(base64 -i ekran.jpg | tr -d '\n')" | fold -w 4000
+          echo EKRANSON
+          cat ~/Library/Logs/macwinportal.log
           bash MacWinPortal-Mac/kaldir.sh
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: MacWinPortal-Mac.zip }

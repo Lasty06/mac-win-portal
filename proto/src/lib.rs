@@ -43,6 +43,8 @@ pub struct Mods {
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ClientMsg {
     Ping,
+    /// Bağlanan bilgisayarın adı (Mac'teki geçmişte görünür)
+    Hello { name: String },
     VideoStart { display: u32, max_w: u32, fps: u32, kbps: u32 },
     VideoStop,
     VideoAck { seq: u32 },
@@ -79,6 +81,8 @@ pub struct Entry { pub name: String, pub dir: bool, pub size: u64 }
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum AgentMsg {
     Pong,
+    /// Mac tarafı bağlantıyı bilerek kesti
+    Bye,
     Info { host: String, os: String, displays: Vec<Display>, can_capture: bool, can_input: bool },
     VideoConfig { codec: String, w: u32, h: u32 },
     VideoStopped { error: String },

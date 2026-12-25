@@ -3,7 +3,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 
 const T: Record<string, [string, string]> = {
-  login_help: ["Mac'teki kurulumun sonunda yazan bağlantı kodunu girin.", "Enter the connection code shown at the end of the Mac setup."],
+  login_help: ["Mac'teki MacWin Portal penceresinde yazan bağlantı kodunu girin.", "Enter the connection code shown in the MacWin Portal window on the Mac."],
+  recent: ["Son bağlantılar", "Recent connections"], new_conn: ["Yeni bağlantı", "New connection"], remove: ["Listeden kaldır", "Remove from list"], last: ["Son bağlantı", "Last connected"], bye: ["Bağlantı Mac'ten kesildi.", "The Mac ended the connection."],
   addr: ["Yerel ağ adresi (isteğe bağlı)", "Local network address (optional)"], advanced: ["Gelişmiş", "Advanced"], code: ["Bağlantı kodu", "Connection code"], r1: ["doğrudan", "direct"], r2: ["aktarma sunucusu", "relayed"], connect: ["Bağlan", "Connect"], disconnect: ["Bağlantıyı kes", "Disconnect"],
   screen: ["Ekran", "Screen"], devices: ["Cihazlar", "Devices"], term: ["Terminal", "Terminal"], files: ["Dosyalar", "Files"], mac: ["Mac", "Mac"],
   display: ["Monitör", "Display"], res: ["Çözünürlük", "Resolution"], fps: ["Kare hızı", "Frame rate"], quality: ["Kalite", "Quality"], native: ["Tam çözünürlük", "Native"],
@@ -54,6 +55,28 @@ function note(ok: boolean, msg: string) {
   setTimeout(() => d.remove(), ok ? 5000 : 12000);
 }
 function status(s: string) { $("status").textContent = s; }
+function toLogin(msg = "") {
+  want = up = false; clearTimeout(retry);
+  $("login-msg").textContent = msg; $("login-msg").className = msg ? "bad" : "";
+  $("app").hidden = true; $("login").hidden = false; showRecents();
+}
+function showRecents() {
+  $("recent").hidden = !cfg.recents?.length;
+  $("recents").replaceChildren(...(cfg.recents ?? []).map((r: Obj) => {
+    const li = el("li"), b = el("button", "dev", r.host), x = el("button", "", "×");
+    if (r.at) b.append(el("small", "", `${t("last")}: ${new Date(r.at).toLocaleString(cfg.lang, { dateStyle: "medium", timeStyle: "short" })}`));
+    (b as HTMLButtonElement).type = (x as HTMLButtonElement).type = "button";
+    b.onclick = () => { cfg.code = r.code; cfg.addr = r.addr; connect(); };
+    x.title = t("remove"); x.setAttribute("aria-label", `${t("remove")}: ${r.host}`);
+    x.onclick = () => { cfg.recents = cfg.recents.filter((o: Obj) => o !== r); if (cfg.code === r.code) cfg.code = ""; save(); showRecents(); };
+    li.append(b, x); return li;
+  }));
+}
+function remember(name: string) {
+  const r = { code: cfg.code, addr: cfg.addr ?? "", host: name.replace(/\.local$/, "") || "Mac", at: Date.now() };
+  cfg.recents = [r, ...cfg.recents.filter((o: Obj) => o.code !== r.code)].slice(0, 8);
+  $<HTMLInputElement>("code").value = ""; save();
+}
 function connect() {
   want = true; clearTimeout(retry);
   $("login-msg").className = ""; $("login-msg").textContent = t("connecting");
@@ -63,15 +86,15 @@ function onLocal(m: Obj) {
   switch (m.t) {
     case "config":
       cfg = { lang: "tr", swap: true, maxw: "1920", fps: "60", kbps: "10000", root: "~", ...m.config };
-      if (!cfg.code) cfg.addr = ""; // 0.1.x ayarlarından kalan adresi kullanma
+      // 0.2.1 ve öncesi tek kod saklardı; listeye taşı.
+      cfg.recents ??= cfg.code ? [{ code: cfg.code, addr: cfg.addr ?? "", host: "Mac", at: 0 }] : [];
       applyConfig();
-      if (cfg.code) connect();
       break;
     case "connected": up = true; $("login").hidden = true; $("app").hidden = false; $("login-msg").textContent = ""; status(t("connected")); break;
     case "disconnected":
       up = false; stopVideo(); resetTerms(); building(false);
       if (!want) break;
-      if (m.fatal || $("app").hidden) { $("login-msg").textContent = m.error; $("login-msg").className = "bad"; want = false; $("app").hidden = true; $("login").hidden = false; }
+      if (m.fatal || $("app").hidden) toLogin(m.error);
       else { status(`${t("retry")} (${m.error})`); retry = window.setTimeout(connect, 2000); }
       break;
     case "rtt": rtt = m.ms; route = m.route; break;
@@ -93,7 +116,7 @@ function onMac(m: Obj) {
       const old = val("display");
       $("display").replaceChildren(...m.displays.map((d: Obj, i: number) => new Option(`${i + 1}: ${d.w}×${d.h}`, d.id, d.main, d.main)));
       if (m.displays.some((d: Obj) => String(d.id) === old)) $<HTMLSelectElement>("display").value = old;
-      host = `${m.host}, ${m.os}`;
+      host = `${m.host}, ${m.os}`; remember(m.host);
       if (!m.can_input) note(false, t("no_input"));
       show(tab || "screen", true);
       break;
@@ -114,6 +137,7 @@ function onMac(m: Obj) {
       break;
     case "stats": showStats(m); break;
     case "error": note(false, m.msg); break;
+    case "bye": $("bye").click(); toLogin(t("bye")); break;
   }
 }
 function binary(b: Uint8Array) {
@@ -392,7 +416,7 @@ function applyConfig() {
   document.querySelectorAll<HTMLInputElement>("[data-p]").forEach((e) => { e.placeholder = t(e.dataset.p!); e.setAttribute("aria-label", t(e.dataset.p!)); });
   for (const i of ["maxw", "fps", "kbps", "lang", "root"]) $<HTMLInputElement>(i).value = cfg[i];
   $<HTMLInputElement>("swap").checked = cfg.swap;
-  $<HTMLInputElement>("addr").value = cfg.addr ?? ""; $<HTMLInputElement>("code").value = cfg.code ?? ""; $<HTMLDetailsElement>("adv").open = !!cfg.addr;
+   showRecents();
   setSys(sysOn); showDevices(devs);
 }
 for (const i of ["maxw", "fps", "kbps"]) $(i).onchange = () => { cfg[i] = val(i); save(); startVideo(); };
@@ -400,5 +424,5 @@ $("display").onchange = startVideo;
 $("swap").onchange = () => { cfg.swap = $<HTMLInputElement>("swap").checked; save(); };
 $("lang").onchange = () => { cfg.lang = val("lang"); save(); applyConfig(); };
 document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab!));
-$("connect").onsubmit = (e) => { e.preventDefault(); cfg.addr = val("addr").trim(); cfg.code = val("code").trim(); save(); connect(); };
-$("bye").onclick = () => { want = false; clearTimeout(retry); stopVideo(); resetTerms(); local({ t: "disconnect" }); up = false; $("app").hidden = true; $("login").hidden = false; };
+$("connect").onsubmit = (e) => { e.preventDefault(); cfg.addr = val("addr").trim(); cfg.code = val("code").trim(); connect(); };
+$("bye").onclick = () => { stopVideo(); resetTerms(); local({ t: "disconnect" }); toLogin(); };

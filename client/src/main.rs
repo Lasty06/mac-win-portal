@@ -301,6 +301,8 @@ fn mac_loop(rt: &tokio::runtime::Handle, addr: &str, code: &str, n: u32, mac: &M
         if g.0 != n { o.close(); return Ok(()); }
         g.1 = Some(o.clone());
     }
+    let name = std::env::var("COMPUTERNAME").or(std::env::var("HOSTNAME")).unwrap_or("Windows".into());
+    o.json(&ClientMsg::Hello { name });
     ui.local(json!({"t": "connected"}));
     let (p, sent) = (o.clone(), Arc::new(Mutex::new(Instant::now())));
     let s2 = sent.clone();

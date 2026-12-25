@@ -18,6 +18,7 @@ ID=com.macwinportal.agent
 APP="$HOME/Applications/MacWinPortalAgent.app"
 PL="$HOME/Library/LaunchAgents/$ID.plist"
 launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null || true
+pkill -x macwinportal-agent 2>/dev/null || true
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 rm -rf "$APP"
 cp -R "$SRC" "$APP"
@@ -80,7 +81,11 @@ if ! state | grep -q 'ekran=true girdi=true'; then
   echo "  Gizlilik ve Güvenlik > Erişilebilirlik"
   echo "Listede yoksa + düğmesiyle ekleyin: $APP"
   echo "İzinler bekleniyor (en çok 5 dakika)..."
-  for _ in $(seq 100); do state | grep -q 'ekran=true girdi=true' && break; sleep 3; done
+  for _ in $(seq "${MACWINPORTAL_WAIT:-100}"); do state | grep -q 'ekran=true girdi=true' && break; sleep 3; done
 fi
 echo "$(state)"
 if state | grep -q 'ekran=true girdi=true'; then echo "Her şey hazır."; else echo "İzinler henüz tamam değil. Verdiğinizde ajan bunu kendisi algılar."; fi
+# Kodu, izinleri ve geçmişi gösteren pencereyi aç.
+sleep 1
+open "$APP"
+echo "MacWin Portal penceresini sonradan menü çubuğundaki simgeden veya Uygulamalar klasörünüzden açabilirsiniz."

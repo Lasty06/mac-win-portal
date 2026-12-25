@@ -1,4 +1,4 @@
-use crate::{keys, platform, video::Sink, xcode};
+use crate::{keys, platform, state, video::Sink, xcode};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use proto::*;
 use std::collections::HashMap;
@@ -15,6 +15,7 @@ struct Window { acked: Mutex<(u64, bool)>, cv: Condvar }
 struct Upload { file: File, path: PathBuf, got: u64, error: Option<String> }
 
 struct Session {
+    id: u64,
     out: Outbox,
     input: platform::Input,
     video: Option<(platform::Video, Arc<Sink>)>,
@@ -33,8 +34,9 @@ fn expand(p: &str) -> PathBuf {
 
 pub fn run(mut r: Reader, w: Writer) {
     let out = Outbox::spawn(w);
+    let id = state::begin(&out);
     let mut s = Session {
-        out: out.clone(), input: Default::default(), video: None, cur: Default::default(), terms: Default::default(),
+        id, out: out.clone(), input: Default::default(), video: None, cur: Default::default(), terms: Default::default(),
         sends: Default::default(), uploads: HashMap::new(), build: Default::default(),
     };
     out.json(&AgentMsg::Info {
@@ -66,6 +68,7 @@ pub fn run(mut r: Reader, w: Writer) {
             _ => {}
         }
     }
+    state::end(id);
     s.input.release_all();
     s.video = None;
     out.close();
@@ -97,6 +100,7 @@ impl Session {
         use ClientMsg::*;
         match m {
             Ping => self.out.json(&AgentMsg::Pong),
+            Hello { name } => state::hello(self.id, &name),
             VideoStart { display, max_w, fps, kbps } => {
                 self.video = None;
                 let sink = Arc::new(Sink::new(self.out.clone(), kbps));

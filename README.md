@@ -5,12 +5,12 @@ Evdeki Windows 11'den ofisteki Mac mini'yi yönetir; Mac'te derlenen iOS uygulam
 ## Mac mini kurulumu (bir kez, başındayken)
 1. Xcode'u kurup bir kez açın, Apple hesabınızı ekleyin.
 2. [Releases](https://github.com/Lasty06/mac-win-portal/releases/latest) sayfasından `MacWinPortal-Mac.zip` dosyasını indirip açın.
-3. Terminal'de açılan klasöre girip `bash kur.sh` çalıştırın; yazdığı **bağlantı kodunu** not edin.
+3. Terminal'de açılan klasöre girip `bash kur.sh` çalıştırın. Açılan MacWin Portal penceresinde **bağlantı kodu**, izinler ve son bağlantılar görünür; pencere sonradan menü çubuğundan açılır.
 4. Betik Sistem Ayarları'nı açınca MacWinPortalAgent için **Ekran Kaydı** ve **Erişilebilirlik** izinlerini verin; ajan bunu kendisi algılar.
 5. Sistem Ayarları > Enerji: elektrik kesintisinden sonra otomatik başlatmayı açın.
 6. Ajan, kullanıcı oturumu açıkken çalışır. Yeniden başlatmada kendiliğinden gelmesi için otomatik oturum açma gerekir; FileVault açıkken bu kullanılamaz.
 
-Günlük: `~/Library/Logs/macwinportal.log`. Kodu yenilemek için `macwinportal-agent --new-code` çalıştırıp ajanı yeniden başlatın.
+Günlük: `~/Library/Logs/macwinportal.log`. Kod, penceredeki **Yeni kod üret** düğmesiyle yenilenir.
 
 ## Windows 11 kurulumu
 1. iPhone sürücüsü için Microsoft Store'dan **Apple Devices** uygulamasını kurun.
